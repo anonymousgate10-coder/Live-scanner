@@ -17,6 +17,7 @@ import yfinance as yf
 
 import streamlit.components.v1 as components
 
+import cot
 import pre_session
 import tv_widgets as tv
 
@@ -267,7 +268,7 @@ const timer = setInterval(() => {{
 </script>""", height=0)
 
 tv.ticker_tape(THEME)
-tab_desk, tab_live, tab_chart, tab_scan = st.tabs(["Pre-Session", "Live αγορές", "Γράφημα", "Ζώνες & 200DMA"])
+tab_desk, tab_live, tab_chart, tab_scan, tab_cot = st.tabs(["Pre-Session", "Live αγορές", "Γράφημα", "Ζώνες & 200DMA", "COT"])
 
 with tab_desk:
     pre_session.render(THEME)
@@ -357,3 +358,6 @@ with tab_scan:
         st.caption(f"Καμπύλη 2s10s: {spread:+d} μ.β. · τελευταία ημερομηνία {y.index[-1]:%d/%m/%Y}")
     except Exception as e:
         st.warning(f"Δεν ήρθαν δεδομένα από το FRED: {e}")
+
+with tab_cot:
+    cot.render(THEME)
