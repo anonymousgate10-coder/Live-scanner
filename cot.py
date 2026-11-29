@@ -117,6 +117,81 @@ def bias_snapshot() -> dict | None:
             "src": "CFTC Traders in Financial Futures, E-mini S&P 500"}
 
 
+# Εξηγήσεις για τις κάρτες (ανοίγουν με κλικ)
+CARD_HELP = {
+    "Leveraged funds": {
+        "what": "Τη συνολική θέση (long − short) των hedge funds, CTAs και άλλων κερδοσκοπικών κεφαλαίων στα futures του E-mini S&P 500. Δουλεύουν με μόχλευση και αλλάζουν θέση γρήγορα.",
+        "read": ["Θετικό νούμερο = συνολικά αγοραστές, αρνητικό = συνολικά πωλητές.",
+                 "Πιο σημαντική είναι η <b>αλλαγή της εβδομάδας</b> (το βελάκι): δείχνει προς τα πού κινείται το «γρήγορο» χρήμα.",
+                 "Μεγάλα short που αρχίζουν να μικραίνουν = κάλυψη short (short covering)."],
+        "market": ["Όταν αγοράζουν μαζί με την άνοδο της τιμής, η τάση έχει στήριξη.",
+                   "Όταν είναι πολύ short και η αγορά γυρίσει προς τα πάνω, αναγκάζονται να αγοράσουν για να κλείσουν. Αυτό επιταχύνει την άνοδο (short squeeze).",
+                   "Είναι ο παράγοντας COT στο bias της αγοράς: αλλαγή ≥ +20K = +1, ≤ −20K = −1."],
+    },
+    "Asset managers": {
+        "what": "Τη θέση των θεσμικών επενδυτών: συνταξιοδοτικά ταμεία, αμοιβαία κεφάλαια, ασφαλιστικές. Χρησιμοποιούν τα futures για να εκτεθούν ή να προστατέψουν μεγάλα χαρτοφυλάκια μετοχών.",
+        "read": ["Είναι σχεδόν πάντα έντονα net long, γιατί έχουν μακροπρόθεσμη τοποθέτηση στις μετοχές.",
+                 "Δεν μετράει τόσο το επίπεδο, όσο η <b>τάση</b>: αν μειώνουν σταθερά τα long για εβδομάδες, μειώνουν το ρίσκο.",
+                 "Κινούνται αργά, οπότε δείχνουν την κατεύθυνση εβδομάδων και μηνών, όχι της ημέρας."],
+        "market": ["Συνεχής αύξηση των long = σταθερή ροή χρήματος που στηρίζει μακροπρόθεσμα τον δείκτη.",
+                   "Μεγάλη μείωση = οι θεσμικοί γίνονται αμυντικοί, συχνά πριν ή κατά τη διάρκεια διορθώσεων.",
+                   "Συνδύασέ το με τα leveraged funds: αν και οι δύο αγοράζουν, η εικόνα είναι πιο καθαρή."],
+    },
+    "Managed money": {
+        "what": "Τη θέση των hedge funds και CTAs στα futures του χρυσού (COMEX). Είναι οι κερδοσκόποι που οδηγούν τις μεγάλες κινήσεις του χρυσού.",
+        "read": ["Θετικό = net long, αρνητικό = net short. Στον χρυσό είναι συνήθως net long.",
+                 "Η <b>αλλαγή της εβδομάδας</b> δείχνει αν μπαίνει ή φεύγει κερδοσκοπικό χρήμα.",
+                 "Πολύ υψηλά long = «γεμάτο» trade, πολύ χαμηλά = λίγοι πιστεύουν στην άνοδο."],
+        "market": ["Αύξηση των long μαζί με την τιμή = υγιής ανοδική τάση.",
+                   "Ακραία long (COT index > 80) αυξάνει τον κίνδυνο απότομης πτώσης όταν αρχίσουν να κατοχυρώνουν κέρδη.",
+                   "Ακραία χαμηλά long συχνά συμπίπτουν με περιοχές πυθμένα."],
+    },
+    "Swap dealers": {
+        "what": "Τη θέση των τραπεζών που πουλάνε σε πελάτες προϊόντα συνδεδεμένα με τον χρυσό (swaps) και αντισταθμίζουν τον κίνδυνο στα futures.",
+        "read": ["Είναι σχεδόν πάντα έντονα net short, γιατί αντισταθμίζουν τις αγορές των πελατών τους.",
+                 "Κινούνται συνήθως αντίθετα από το managed money: όταν οι κερδοσκόποι αγοράζουν, αυτοί πουλάνε.",
+                 "Δεν είναι κατευθυντικό στοίχημα, οπότε μην το διαβάζεις ως «οι τράπεζες ποντάρουν στην πτώση»."],
+        "market": ["Χρήσιμο κυρίως ως επιβεβαίωση: αν μικραίνει το short τους ενώ η τιμή πέφτει, οι πωλήσεις εξαντλούνται.",
+                   "Η κύρια πληροφορία για την κατεύθυνση έρχεται από το managed money."],
+    },
+    "COT index": {
+        "what": "Πού βρίσκεται η σημερινή net θέση των κερδοσκόπων σε σχέση με τα τελευταία 3 χρόνια, σε κλίμακα 0–100. 0 = η πιο short (ή λιγότερο long) εβδομάδα της τριετίας, 100 = η πιο long.",
+        "read": ["<b>Πάνω από 80:</b> οι κερδοσκόποι είναι πιο long από σχεδόν κάθε άλλη στιγμή της τριετίας.",
+                 "<b>Κάτω από 20:</b> είναι πιο short από σχεδόν κάθε άλλη στιγμή.",
+                 "<b>20–80:</b> ενδιάμεση ζώνη, χωρίς ακραία τοποθέτηση.",
+                 "Προσοχή: μετράει τη <b>σχετική</b> θέση. Μπορεί να είναι 86 ενώ τα funds είναι ακόμα net short, απλώς λιγότερο short από συνήθως."],
+        "market": ["Στα άκρα (πάνω από 90 ή κάτω από 10) η αγορά είναι «γεμάτη» από τη μία πλευρά. Μένουν λίγοι να συνεχίσουν την κίνηση, άρα αυξάνεται ο κίνδυνος αντιστροφής.",
+                   "Δεν είναι σήμα αντιστροφής μόνο του. Μια τάση μπορεί να μείνει σε ακραία ζώνη για εβδομάδες.",
+                   "Πρακτικά: σε ακραία ζώνη, πιο σφιχτά stops, μικρότερο μέγεθος, και μην κυνηγάς την κίνηση."],
+    },
+    "Open interest": {
+        "what": "Τον συνολικό αριθμό ανοιχτών συμβολαίων futures, δηλαδή πόσες θέσεις δεν έχουν κλείσει ακόμα. Δείχνει πόσο χρήμα είναι «μέσα» στην αγορά.",
+        "read": ["Αυξάνεται όταν ανοίγουν νέες θέσεις, μειώνεται όταν κλείνουν.",
+                 "Δεν δείχνει κατεύθυνση μόνο του. Το διαβάζεις <b>μαζί με την τιμή</b>.",
+                 "Μειώνεται συνήθως κοντά στη λήξη των τριμηνιαίων συμβολαίων (Μάρτιος, Ιούνιος, Σεπτέμβριος, Δεκέμβριος), λόγω rollover."],
+        "market": ["Τιμή ↑ και open interest ↑ = νέο χρήμα μπαίνει στην άνοδο, η τάση είναι ισχυρή.",
+                   "Τιμή ↑ και open interest ↓ = η άνοδος προέρχεται από κλείσιμο short, πιο αδύναμη.",
+                   "Τιμή ↓ και open interest ↑ = νέα short, ισχυρή πτωτική πίεση.",
+                   "Τιμή ↓ και open interest ↓ = κλείσιμο long, η πτώση μπορεί να εξαντλείται."],
+    },
+}
+
+
+def _help_html(key: str, now: str) -> str:
+    h = CARD_HELP[key]
+    li = lambda xs: "".join(f"<li>{x}</li>" for x in xs)
+    return (f"<div class='cot-help'><h4>Τι μετράει</h4><p>{h['what']}</p>"
+            f"<h4>Πώς το διαβάζεις</h4><ul>{li(h['read'])}</ul>"
+            f"<h4>Πώς επηρεάζει την αγορά</h4><ul>{li(h['market'])}</ul>"
+            f"<h4>Τώρα</h4><p>{now}</p></div>")
+
+
+def _card(col, key: str, label: str, value: str, delta: str, now: str, delta_color: str = "normal") -> None:
+    col.metric(label, value, delta, delta_color=delta_color)
+    with col.popover("Τι σημαίνει;", use_container_width=True):
+        st.markdown(_help_html(key, now), unsafe_allow_html=True)
+
+
 INFO = """
 <div class="cot-info">
 <h4>Τι είναι το COT report</h4>
@@ -160,6 +235,9 @@ def render(theme: str = "dark") -> None:
 .cot-info h4{{margin:12px 0 4px;font-size:13px;letter-spacing:.04em;text-transform:uppercase;color:{'#7E9CFF' if dark else '#1D4ED8'}}}
 .cot-info h4:first-child{{margin-top:0}}
 .cot-info p{{margin:0 0 6px}} .cot-info ul{{margin:0 0 6px;padding-left:20px}}
+.cot-help{{font-size:14px;line-height:1.5;max-width:460px}}
+.cot-help h4{{margin:10px 0 3px;font-size:12px;letter-spacing:.04em;text-transform:uppercase;color:{'#7E9CFF' if dark else '#1D4ED8'}}}
+.cot-help h4:first-child{{margin-top:0}} .cot-help p{{margin:0 0 4px}} .cot-help ul{{margin:0 0 4px;padding-left:18px}}
 </style>""", unsafe_allow_html=True)
 
     st.subheader("COT report: θέσεις των traders")
@@ -186,12 +264,21 @@ def render(theme: str = "dark") -> None:
     # ---- Κάρτες ----
     c = st.columns(4)
     idx = _cot_index(df[spec])
-    c[0].metric(f"{spec}: net", _fmt(last[spec]), _fmt(last[spec] - prev[spec]) + " εβδ.")
-    c[1].metric(f"COT index ({spec})", f"{idx:.0f}/100", _zone(idx), delta_color="off")
     other = m["groups"][0][0] if m["groups"][0][0] != spec else m["groups"][1][0]
-    c[2].metric(f"{other}: net", _fmt(last[other]), _fmt(last[other] - prev[other]) + " εβδ.")
-    c[3].metric("Open interest", _fmt(last['open_interest_all']).lstrip("+"),
-                _fmt(last["open_interest_all"] - prev["open_interest_all"]) + " εβδ.")
+    d_spec, d_other = last[spec] - prev[spec], last[other] - prev[other]
+    d_oi = last["open_interest_all"] - prev["open_interest_all"]
+    side = lambda v: "net long" if v > 0 else "net short"
+    flow = lambda d: "πρόσθεσαν αγορές / έκλεισαν short" if d > 0 else "πούλησαν / άνοιξαν short"
+    _card(c[0], spec, f"{spec}: net", _fmt(last[spec]), _fmt(d_spec) + " εβδ.",
+          f"{_fmt(last[spec])} συμβόλαια ({side(last[spec])}). Την τελευταία εβδομάδα {flow(d_spec)}: {_fmt(d_spec)}.")
+    _card(c[1], "COT index", f"COT index ({spec})", f"{idx:.0f}/100", _zone(idx),
+          f"{idx:.0f}/100: {_zone(idx)}. Οι {spec} είναι {side(last[spec])} με {_fmt(last[spec])}, "
+          f"σε σχέση με εύρος {_fmt(df[spec].min())} έως {_fmt(df[spec].max())} στα 3 χρόνια.", delta_color="off")
+    _card(c[2], other, f"{other}: net", _fmt(last[other]), _fmt(d_other) + " εβδ.",
+          f"{_fmt(last[other])} συμβόλαια ({side(last[other])}), αλλαγή εβδομάδας {_fmt(d_other)}.")
+    _card(c[3], "Open interest", "Open interest", _fmt(last['open_interest_all']).lstrip("+"), _fmt(d_oi) + " εβδ.",
+          f"{_fmt(last['open_interest_all']).lstrip('+')} ανοιχτά συμβόλαια, "
+          f"{'αυξήθηκαν' if d_oi > 0 else 'μειώθηκαν'} κατά {_fmt(abs(d_oi)).lstrip('+')} την τελευταία εβδομάδα.")
     st.markdown(f"**Αναφορά:** Τρίτη {last['date']:%d/%m/%Y} · {m['unit']} · πηγή CFTC")
 
     tpl = "plotly_dark" if dark else "plotly_white"
