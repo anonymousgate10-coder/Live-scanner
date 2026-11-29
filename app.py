@@ -1,0 +1,285 @@
+"""
+Live Market Scanner — συνοδευτικό του Pre-Session Desk.
+Live: widgets του TradingView (ενημέρωση ζωντανά στον browser).
+Ανάλυση: Yahoo Finance (yfinance), καθυστέρηση έως ~15 λεπτά, ανανέωση κάθε 60".
+Αποδόσεις ομολόγων: FRED (Federal Reserve Bank of St. Louis), επίσημη ημερήσια σειρά του U.S. Treasury.
+Ανάλυση/εκπαίδευση — όχι επενδυτική συμβουλή.
+"""
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+import yfinance as yf
+
+import tv_widgets as tv
+
+ATHENS = ZoneInfo("Europe/Athens")
+NY = ZoneInfo("America/New_York")
+REFRESH_SECONDS = 60
+
+st.set_page_config(page_title="Live Market Scanner", page_icon="📈", layout="wide")
+
+# ---------- Ρυθμίσεις ----------
+FUTURES = {
+    "ES=F": "S&P 500 futures (ES)",
+    "NQ=F": "Nasdaq 100 futures (NQ)",
+    "YM=F": "Dow futures (YM)",
+    "RTY=F": "Russell 2000 futures (RTY)",
+}
+INDICES = {
+    # ticker: (όνομα, περιοχή)
+    "^GSPC": ("S&P 500", "ΗΠΑ"),
+    "^NDX": ("Nasdaq 100", "ΗΠΑ"),
+    "^DJI": ("Dow Jones", "ΗΠΑ"),
+    "^RUT": ("Russell 2000", "ΗΠΑ"),
+    "^STOXX50E": ("Euro Stoxx 50", "Ευρώπη"),
+    "^GDAXI": ("DAX (Γερμανία)", "Ευρώπη"),
+    "^FTSE": ("FTSE 100 (Βρετανία)", "Ευρώπη"),
+    "^FCHI": ("CAC 40 (Γαλλία)", "Ευρώπη"),
+    "^N225": ("Nikkei 225 (Ιαπωνία)", "Ασία"),
+    "^HSI": ("Hang Seng (Χονγκ Κονγκ)", "Ασία"),
+    "000001.SS": ("Shanghai Composite", "Ασία"),
+    "^KS11": ("KOSPI (Κορέα)", "Ασία"),
+}
+MACRO = {
+    "DX-Y.NYB": "Δείκτης δολαρίου (DXY)",
+    "CL=F": "Πετρέλαιο WTI",
+    "GC=F": "Χρυσός",
+    "EURUSD=X": "EUR/USD",
+}
+FRED_YIELDS = {"DGS3MO": "3M", "DGS2": "2Y", "DGS5": "5Y", "DGS10": "10Y", "DGS30": "30Y"}
+
+VIX_ZONES = [  # (από, έως, ετικέτα, χρώμα, οδηγία)
+    (0, 13, "< 13", "#9ad1ff", "Πολύ χαμηλό: προσοχή στις απότομες ανατροπές"),
+    (13, 17, "13–17", "#7ee2a8", "Ιδανικό"),
+    (17, 20, "17–20", "#c8ef9a", "Καλό"),
+    (20, 25, "20–25", "#ffd27a", "Προσοχή: μειωμένο ρίσκο, μόνο grade-A"),
+    (25, 100, "> 25", "#ff8a80", "Εκτός αγοράς"),
+]
+
+
+# ---------- Δεδομένα ----------
+@st.cache_data(ttl=REFRESH_SECONDS, show_spinner=False)
+def daily_history(tickers: tuple[str, ...]) -> pd.DataFrame:
+    """Ημερήσια κλεισίματα 1 έτους (για 1D/5D/1M και 200DMA)."""
+    df = yf.download(list(tickers), period="1y", interval="1d", auto_adjust=False,
+                     progress=False, group_by="ticker", threads=True)
+    return df
+
+
+@st.cache_data(ttl=REFRESH_SECONDS, show_spinner=False)
+def intraday(ticker: str) -> pd.DataFrame:
+    return yf.download(ticker, period="2d", interval="5m", progress=False, auto_adjust=False)
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def fred_yields() -> pd.DataFrame:
+    frames = []
+    for sid, label in FRED_YIELDS.items():
+        url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={sid}"
+        s = pd.read_csv(url, na_values=".")
+        s.columns = ["date", label]
+        s["date"] = pd.to_datetime(s["date"])
+        frames.append(s.set_index("date"))
+    return pd.concat(frames, axis=1).dropna(how="all").tail(30)
+
+
+def close_series(hist: pd.DataFrame, ticker: str) -> pd.Series:
+    try:
+        s = hist[ticker]["Close"] if isinstance(hist.columns, pd.MultiIndex) else hist["Close"]
+        return s.dropna()
+    except KeyError:
+        return pd.Series(dtype=float)
+
+
+def pct(a: float, b: float) -> float | None:
+    if a is None or b is None or pd.isna(a) or pd.isna(b) or b == 0:
+        return None
+    return (a / b - 1) * 100
+
+
+def scan_rows(hist: pd.DataFrame, names: dict) -> pd.DataFrame:
+    rows = []
+    for t, meta in names.items():
+        name, region = (meta if isinstance(meta, tuple) else (meta, ""))
+        s = close_series(hist, t)
+        if len(s) < 2:
+            rows.append({"Αγορά": name, "Περιοχή": region, "Τιμή": None})
+            continue
+        last = s.iloc[-1]
+        ma200 = s.tail(200).mean() if len(s) >= 150 else None
+        rows.append({
+            "Αγορά": name,
+            "Περιοχή": region,
+            "Τιμή": last,
+            "1 μέρα %": pct(last, s.iloc[-2]),
+            "5 μέρες %": pct(last, s.iloc[-6]) if len(s) > 5 else None,
+            "1 μήνας %": pct(last, s.iloc[-22]) if len(s) > 21 else None,
+            "vs 200DMA %": pct(last, ma200),
+            "Τελ. ενημέρωση": s.index[-1].strftime("%d/%m"),
+        })
+    return pd.DataFrame(rows)
+
+
+def color_pct(v):
+    if v is None or pd.isna(v):
+        return ""
+    return "color:#11703f;font-weight:600" if v > 0 else ("color:#b3261e;font-weight:600" if v < 0 else "")
+
+
+def show_table(df: pd.DataFrame):
+    pct_cols = [c for c in df.columns if c.endswith("%")]
+    fmt = {c: "{:+.2f}%" for c in pct_cols}
+    fmt["Τιμή"] = "{:,.2f}"
+    styled = df.style.format(fmt, na_rep="—").map(color_pct, subset=pct_cols)
+    st.dataframe(styled, hide_index=True, width="stretch")
+
+
+def vix_zone(v: float):
+    for lo, hi, label, color, text in VIX_ZONES:
+        if lo <= v < hi:
+            return label, color, text
+    return "—", "#ccc", ""
+
+
+def vix_chart(series: pd.Series) -> go.Figure:
+    fig = go.Figure()
+    top = max(42, float(series.max()) + 2) if len(series) else 42
+    for lo, hi, label, color, _ in VIX_ZONES:
+        fig.add_hrect(y0=max(lo, 9), y1=min(hi, top), fillcolor=color, opacity=0.22, line_width=0,
+                      annotation_text=label, annotation_position="left")
+    fig.add_trace(go.Scatter(x=series.index, y=series.values, mode="lines",
+                             line=dict(width=2.4, color="#111"), name="VIX",
+                             hovertemplate="%{x|%d/%m %H:%M}<br>VIX %{y:.2f}<extra></extra>"))
+    fig.update_layout(height=300, margin=dict(l=50, r=10, t=10, b=30), showlegend=False,
+                      yaxis=dict(range=[9, top]), transition=dict(duration=500, easing="cubic-in-out"))
+    return fig
+
+
+def market_status() -> str:
+    now = datetime.now(NY)
+    if now.weekday() >= 5:
+        return "Σαββατοκύριακο: η αγορά των ΗΠΑ είναι κλειστή"
+    t = now.hour * 60 + now.minute
+    if 4 * 60 <= t < 9 * 60 + 30:
+        return "Pre-market ΗΠΑ"
+    if 9 * 60 + 30 <= t < 16 * 60:
+        return "Η αγορά των ΗΠΑ είναι ανοιχτή"
+    if 16 * 60 <= t < 20 * 60:
+        return "After-hours ΗΠΑ"
+    return "Η αγορά των ΗΠΑ είναι κλειστή (τα futures μπορεί να διαπραγματεύονται)"
+
+
+# ---------- Σελίδα ----------
+st.title("Live Market Scanner")
+st.caption("Συνοδευτικό του Pre-Session Desk · ώρες Ελλάδας · ανάλυση/εκπαίδευση, όχι επενδυτική συμβουλή")
+
+with st.sidebar:
+    dark = st.toggle("Σκούρο θέμα", value=False)
+    st.markdown("[Pre-Session Desk](https://claude.ai/artifact/6abitum4jGiQzbHDj2YdcG)")
+THEME = "dark" if dark else "light"
+
+tv.ticker_tape(THEME)
+tab_live, tab_chart, tab_scan = st.tabs(["Live αγορές", "Γράφημα", "Ζώνες & 200DMA"])
+
+with tab_live:
+    st.caption("Ζωντανές τιμές από το TradingView. Μερικοί δείκτες εμφανίζονται με καθυστέρηση, "
+               "όπως ορίζει το TradingView για τα δωρεάν δεδομένα.")
+    tv.market_overview(THEME)
+
+with tab_chart:
+    c1, c2 = st.columns([2, 1])
+    sym = c1.selectbox("Σύμβολο", list(tv.CHART_SYMBOLS), index=0)
+    tf = c2.selectbox("Timeframe", ["1", "5", "15", "60", "240", "D", "W"], index=2,
+                      format_func=lambda x: {"1": "1 λεπτό", "5": "5 λεπτά", "15": "15 λεπτά", "60": "1 ώρα",
+                                             "240": "4 ώρες", "D": "Ημέρα", "W": "Εβδομάδα"}[x])
+    tv.advanced_chart(tv.CHART_SYMBOLS[sym], tf, THEME)
+    st.caption("Με EMA και VWAP. Μπορείς να αλλάξεις σύμβολο και indicators μέσα στο γράφημα.")
+
+
+with tab_scan:
+    st.caption("Ανανέωση κάθε 60\". Τιμές Yahoo Finance με καθυστέρηση έως ~15΄. Ομόλογα: U.S. Treasury μέσω FRED.")
+    @st.fragment(run_every=REFRESH_SECONDS)
+    def live():
+        now = datetime.now(ATHENS)
+        all_tickers = tuple(list(FUTURES) + list(INDICES) + list(MACRO) + ["^VIX"])
+        try:
+            hist = daily_history(all_tickers)
+        except Exception as e:  # δίκτυο/Yahoo
+            st.error(f"Δεν ήρθαν τιμές από το Yahoo Finance: {e}")
+            return
+
+        st.markdown(f"**{market_status()}** · ενημέρωση {now:%H:%M:%S} ώρα Ελλάδας")
+
+        # VIX
+        vix_daily = close_series(hist, "^VIX")
+        c1, c2 = st.columns([1, 2])
+        with c1:
+            if len(vix_daily) >= 2:
+                v, prev = float(vix_daily.iloc[-1]), float(vix_daily.iloc[-2])
+                label, color, text = vix_zone(v)
+                st.metric("VIX", f"{v:.2f}", f"{v - prev:+.2f}", delta_color="inverse")
+                st.markdown(
+                    f"<div style='background:{color};padding:10px 14px;border-radius:10px;color:#111'>"
+                    f"<b>Ζώνη {label}</b><br>{text}</div>", unsafe_allow_html=True)
+            else:
+                st.warning("Δεν υπάρχουν δεδομένα VIX.")
+        with c2:
+            try:
+                iv = intraday("^VIX")
+                s = iv["Close"].squeeze().dropna() if len(iv) else vix_daily.tail(30)
+                if hasattr(s.index, "tz") and s.index.tz is not None:
+                    s.index = s.index.tz_convert(ATHENS)
+            except Exception:
+                s = vix_daily.tail(30)
+            st.plotly_chart(vix_chart(s), width="stretch", config={"displayModeBar": False})
+
+        # Futures
+        st.subheader("Futures ΗΠΑ")
+        cols = st.columns(len(FUTURES))
+        for col, (t, name) in zip(cols, FUTURES.items()):
+            s = close_series(hist, t)
+            if len(s) >= 2:
+                col.metric(name, f"{s.iloc[-1]:,.2f}", f"{pct(s.iloc[-1], s.iloc[-2]):+.2f}%")
+            else:
+                col.metric(name, "—")
+
+        # Scanner
+        st.subheader("Scanner παγκόσμιων δεικτών")
+        region = st.segmented_control("Περιοχή", ["Όλες", "ΗΠΑ", "Ευρώπη", "Ασία"], default="Όλες",
+                                      key="region")
+        df = scan_rows(hist, INDICES)
+        if region and region != "Όλες":
+            df = df[df["Περιοχή"] == region]
+        show_table(df)
+
+        st.subheader("Δολάριο, πετρέλαιο, χρυσός")
+        show_table(scan_rows(hist, MACRO).drop(columns=["Περιοχή"]))
+
+
+    live()
+
+    # Ομόλογα: ημερήσια επίσημα δεδομένα, δεν χρειάζονται ανανέωση κάθε λεπτό
+    st.subheader("Αμερικανικά ομόλογα (U.S. Treasury μέσω FRED)")
+    try:
+        y = fred_yields()
+        last, prev5 = y.ffill().iloc[-1], y.ffill().iloc[-6]
+        ycols = st.columns(len(FRED_YIELDS))
+        for col, lab in zip(ycols, FRED_YIELDS.values()):
+            bp = round((last[lab] - prev5[lab]) * 100)
+            col.metric(lab, f"{last[lab]:.2f}%", f"{bp:+d} μ.β. (5 μέρες)", delta_color="inverse")
+        spread = round((last["10Y"] - last["2Y"]) * 100)
+        st.caption(f"Καμπύλη 2s10s: {spread:+d} μ.β. · τελευταία ημερομηνία {y.index[-1]:%d/%m/%Y}")
+    except Exception as e:
+        st.warning(f"Δεν ήρθαν δεδομένα από το FRED: {e}")
+
+
+st.divider()
+st.markdown(
+    "Πηγές: live τιμές και γραφήματα από [TradingView](https://www.tradingview.com) · ζώνες και 200DMA από [Yahoo Finance](https://finance.yahoo.com) μέσω yfinance (ανεπίσημη, καθυστέρηση έως ~15΄) · "
+    "αποδόσεις από [FRED](https://fred.stlouisfed.org/) (U.S. Treasury) · "
+    "επίσημο VIX: [Cboe](https://www.cboe.com/tradable_products/vix/) · "
+    "πλήρης προετοιμασία: [Pre-Session Desk](https://claude.ai/artifact/6abitum4jGiQzbHDj2YdcG)"
+)
