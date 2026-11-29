@@ -185,8 +185,9 @@ tv.ticker_tape(THEME)
 tab_live, tab_chart, tab_scan = st.tabs(["Live αγορές", "Γράφημα", "Ζώνες & 200DMA"])
 
 with tab_live:
-    st.caption("Ζωντανές τιμές από το TradingView. Μερικοί δείκτες εμφανίζονται με καθυστέρηση, "
-               "όπως ορίζει το TradingView για τα δωρεάν δεδομένα.")
+    st.caption("Ζωντανές τιμές από το TradingView (CFD των δεικτών). Μερικές αγορές εμφανίζονται με καθυστέρηση. "
+               "Το VIX εδώ είναι CFD πάνω στα futures του VIX και διαφέρει λίγο από το επίσημο της Cboe. "
+               "Τα ομόλογα (επίσημα στοιχεία) είναι στην καρτέλα «Ζώνες & 200DMA».")
     tv.market_overview(THEME)
 
 with tab_chart:
