@@ -5,7 +5,9 @@ Live: widgets του TradingView (ενημέρωση ζωντανά στον bro
 Αποδόσεις ομολόγων: FRED (Federal Reserve Bank of St. Louis), επίσημη ημερήσια σειρά του U.S. Treasury.
 Ανάλυση/εκπαίδευση — όχι επενδυτική συμβουλή.
 """
+import base64
 from datetime import datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import pandas as pd
@@ -181,7 +183,23 @@ def market_status() -> str:
 
 
 # ---------- Σελίδα ----------
-st.title("Live Market Scanner")
+_HERO = Path(__file__).parent / "assets" / "hero.jpg"
+_hero_bg = ""
+if _HERO.exists():
+    _hero_bg = "url(data:image/jpeg;base64," + base64.b64encode(_HERO.read_bytes()).decode() + ")"
+st.markdown(f"""
+<div class="hero-banner" style="background-image:linear-gradient(90deg,rgba(0,4,20,.92) 0%,rgba(0,8,40,.55) 55%,rgba(0,8,40,.15) 100%),{_hero_bg}">
+  <h1>Live Market Scanner</h1>
+</div>
+<style>
+.hero-banner{{position:relative;border-radius:16px;overflow:hidden;min-height:190px;display:flex;align-items:flex-end;
+  padding:28px 32px;margin:0 0 18px;background-size:cover;background-position:center 40%;
+  border:1px solid rgba(65,105,225,.45);box-shadow:0 0 40px rgba(65,105,225,.25)}}
+.hero-banner h1{{color:#fff !important;margin:0;padding:0;font-size:clamp(28px,4vw,44px);font-weight:700;
+  letter-spacing:-.01em;text-shadow:0 2px 18px rgba(65,105,225,.6)}}
+@media(max-width:600px){{.hero-banner{{min-height:130px;padding:18px 20px}}}}
+</style>
+""", unsafe_allow_html=True)
 
 with st.sidebar:
     st.markdown("**Win Dashboard**")
