@@ -14,7 +14,7 @@ import yfinance as yf
 
 API = "https://publicreporting.cftc.gov/resource/{ds}.json"
 WEEKS = 156
-ZOOM_CFG = {"scrollZoom": True, "displayModeBar": True, "displaylogo": False,
+ZOOM_CFG = {"scrollZoom": False, "displayModeBar": True, "displaylogo": False,
             "modeBarButtonsToRemove": ["lasso2d", "select2d"], "locale": "el"}  # 3 χρόνια για τον COT index
 
 MARKETS = {
@@ -76,6 +76,71 @@ def fetch_price(sym: str) -> pd.Series:
         return s.dropna()
     except Exception:
         return pd.Series(dtype=float)
+
+
+@st.cache_data(ttl=6 * 3600, show_spinner=False)
+def fetch_ohlc(sym: str) -> pd.DataFrame:
+    try:
+        px = yf.download(sym, period="3y", interval="1wk", progress=False, auto_adjust=False)
+        if isinstance(px.columns, pd.MultiIndex):
+            px.columns = px.columns.get_level_values(0)
+        return px[["Open", "High", "Low", "Close"]].dropna()
+    except Exception:
+        return pd.DataFrame()
+
+
+def cost_basis(net: pd.Series, price: pd.Series) -> pd.Series:
+    """Εκτιμώμενη μέση τιμή εισόδου της net θέσης.
+    Όταν η θέση μεγαλώνει προς την ίδια πλευρά, οι νέες θέσεις μπαίνουν στη μέση με την τιμή της εβδομάδας.
+    Όταν μικραίνει, ο μέσος όρος μένει ίδιος. Όταν αλλάζει πλευρά, ξεκινάει από την τιμή της εβδομάδας."""
+    out, avg, prev = [], None, 0.0
+    for n, p in zip(net.values, price.values):
+        if pd.isna(p):
+            out.append(avg)
+            continue
+        if avg is None or prev == 0 or (n > 0) != (prev > 0):
+            avg = p
+        elif abs(n) > abs(prev):
+            avg = (avg * abs(prev) + p * (abs(n) - abs(prev))) / abs(n)
+        out.append(avg)
+        prev = n
+    return pd.Series(out, index=net.index, dtype=float)
+
+
+LEVELS_HELP = """
+<div class='cot-help' style='max-width:620px'>
+<h4>Τι δείχνει αυτό το γράφημα</h4>
+<p>Τα εβδομαδιαία κεριά του futures και πάνω τους επίπεδα που βγαίνουν από τις θέσεις του COT. Είναι
+<b>ζώνες πλαισίου για weekly/daily</b>, όχι ακριβή επίπεδα εισόδου.</p>
+<h4>Γραμμές μέσης τιμής εισόδου (cost basis)</h4>
+<ul>
+<li>Εκτίμηση της τιμής στην οποία «χτίστηκε» η σημερινή net θέση κάθε ομάδας. Όταν η θέση μεγαλώνει,
+οι νέες θέσεις μπαίνουν στον μέσο όρο με την τιμή της εβδομάδας.</li>
+<li><b>Ομάδα net short και τιμή πάνω από τη γραμμή</b>: τα short τους χάνουν. Αν η τιμή ανεβαίνει, αυξάνεται η πίεση
+να καλύψουν (short squeeze). Η γραμμή συχνά λειτουργεί ως επίπεδο αντίστασης που, αν σπάσει, επιταχύνει την κίνηση.</li>
+<li><b>Ομάδα net long και τιμή κάτω από τη γραμμή</b>: τα long τους χάνουν, αυξάνεται ο κίνδυνος ρευστοποιήσεων.
+Πάνω από τη γραμμή, συχνά «αμύνονται» στις επαναφορές προς αυτήν (στήριξη).</li>
+<li>Είναι εκτίμηση: δεν ξέρουμε ποια συμβόλαια έκλεισαν, και η τιμή αλλάζει μέσα στην εβδομάδα.</li>
+</ul>
+<h4>Τρίγωνα: ακραίες εβδομάδες</h4>
+<ul>
+<li>▲ πράσινο κάτω από το κερί: ο COT index των κερδοσκόπων ήταν ≤ 10 (πιο short από σχεδόν κάθε άλλη εβδομάδα της τριετίας).</li>
+<li>▼ κόκκινο πάνω από το κερί: COT index ≥ 90 (πιο long από σχεδόν κάθε άλλη εβδομάδα).</li>
+<li>Τέτοιες εβδομάδες συχνά συμπίπτουν με περιοχές κορυφής ή πυθμένα. Οι τιμές τους είναι ζώνες που αξίζει να ξέρεις.</li>
+</ul>
+<h4>Κύκλοι: εβδομάδες μεγάλης ροής</h4>
+<ul>
+<li>Εβδομάδες όπου οι κερδοσκόποι άλλαξαν τη θέση τους πολύ περισσότερο από το συνηθισμένο (πάνω από 2 τυπικές αποκλίσεις).
+Πράσινος = μεγάλες αγορές, κόκκινος = μεγάλες πωλήσεις.</li>
+<li>Το εύρος τιμής εκείνης της εβδομάδας είναι περιοχή όπου μπήκε ή βγήκε πολύ χρήμα. Όταν η τιμή επιστρέφει εκεί, συχνά αντιδρά.</li>
+</ul>
+<h4>Πώς το χρησιμοποιείς</h4>
+<ul>
+<li>Σημείωσε τις γραμμές και τις ζώνες στο δικό σου chart στο TradingView ως περιοχές ενδιαφέροντος στο weekly/daily.</li>
+<li>Περίμενε επιβεβαίωση από το price action στο 1H/15M πριν από οποιαδήποτε είσοδο. Το COT δεν είναι σήμα.</li>
+</ul>
+</div>
+"""
 
 
 def _fmt(x: float) -> str:
@@ -344,6 +409,9 @@ def render(theme: str = "dark") -> None:
     a.plotly_chart(fig2, use_container_width=True, config=ZOOM_CFG)
     b.plotly_chart(fig3, use_container_width=True)
 
+    # ---- Επίπεδα COT πάνω στην τιμή ----
+    _levels_section(df, m, spec, tpl, bg, ink, card, line, dark)
+
     # ---- Πίνακας τελευταίας εβδομάδας ----
     rows = []
     for name, lc, sc, _, desc in m["groups"]:
@@ -352,3 +420,95 @@ def render(theme: str = "dark") -> None:
     st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True,
                  column_config={k: st.column_config.NumberColumn(format="%d")
                                 for k in ("Long", "Short", "Net", "Αλλαγή net (εβδ.)")})
+
+
+def _levels_section(df, m, spec, tpl, bg, ink, card, line, dark) -> None:
+    st.markdown("### Επίπεδα από το COT πάνω στην τιμή")
+    ohlc = fetch_ohlc(m["price"])
+    if ohlc.empty:
+        st.info("Δεν ήρθαν τιμές για το γράφημα επιπέδων. Δοκίμασε ξανά σε λίγο.")
+        return
+    ohlc = ohlc[ohlc.index >= df["date"].min() - pd.Timedelta(days=7)]
+    # τιμή της εβδομάδας κάθε αναφοράς (εβδομαδιαίο κερί που περιέχει την Τρίτη)
+    wk = ohlc.reindex(df["date"], method="ffill")
+    wk.index = df.index
+    close = wk["Close"]
+
+    groups = [spec]
+    inst = "Asset managers" if "Asset managers" in df.columns else None
+    if inst and inst != spec:
+        groups.append(inst)
+    colors = {g[0]: g[3] for g in m["groups"]}
+
+    fig = go.Figure(go.Candlestick(x=ohlc.index, open=ohlc["Open"], high=ohlc["High"], low=ohlc["Low"],
+                                   close=ohlc["Close"], name="Τιμή (εβδομαδιαία)",
+                                   increasing_line_color="#4ADE80" if dark else "#15803D",
+                                   decreasing_line_color="#F87171" if dark else "#B91C1C"))
+    levels = []
+    for g in groups:
+        cb = cost_basis(df[g], close)
+        side = "short" if df[g].iloc[-1] < 0 else "long"
+        fig.add_trace(go.Scatter(x=df["date"], y=cb, mode="lines", name=f"Μέση τιμή εισόδου {g} (net {side})",
+                                 line=dict(color=colors.get(g, "#4169E1"), width=2.4, shape="hv"),
+                                 hovertemplate="%{x|%d/%m/%Y}<br>" + g + ": %{y:,.1f}<extra></extra>"))
+        if pd.notna(cb.iloc[-1]):
+            levels.append((f"Μέση τιμή εισόδου {g} (net {side})", float(cb.iloc[-1]), colors.get(g, "#4169E1")))
+
+    # ακραίες εβδομάδες
+    n = df[spec]
+    rng = n.max() - n.min()
+    idx = (n - n.min()) / rng * 100 if rng else n * 0 + 50
+    hi, lo = idx >= 90, idx <= 10
+    fig.add_trace(go.Scatter(x=df["date"][hi], y=wk["High"][hi] * 1.012, mode="markers", name="COT index ≥ 90",
+                             marker=dict(symbol="triangle-down", size=11, color="#F87171"),
+                             hovertemplate="%{x|%d/%m/%Y}<br>COT index ≥ 90<extra></extra>"))
+    fig.add_trace(go.Scatter(x=df["date"][lo], y=wk["Low"][lo] * 0.988, mode="markers", name="COT index ≤ 10",
+                             marker=dict(symbol="triangle-up", size=11, color="#4ADE80"),
+                             hovertemplate="%{x|%d/%m/%Y}<br>COT index ≤ 10<extra></extra>"))
+
+    # εβδομάδες μεγάλης ροής
+    chg = n.diff()
+    big = chg.abs() > 2 * chg.std()
+    fig.add_trace(go.Scatter(x=df["date"][big], y=close[big], mode="markers", name="Μεγάλη ροή (> 2σ)",
+                             marker=dict(size=13, color=["#4ADE80" if v > 0 else "#F87171" for v in chg[big]],
+                                         line=dict(width=2, color=ink), opacity=0.85),
+                             customdata=chg[big],
+                             hovertemplate="%{x|%d/%m/%Y}<br>Αλλαγή %{customdata:+,.0f}<br>Τιμή %{y:,.1f}<extra></extra>"))
+    for t, v, c in levels:
+        fig.add_hline(y=v, line_dash="dot", line_color=c, line_width=1.2,
+                      annotation_text=f"{v:,.0f}", annotation_position="right", annotation_font_color=c)
+
+    fig.update_layout(template=tpl, height=620, margin=dict(l=10, r=60, t=70, b=10),
+                      paper_bgcolor=bg, plot_bgcolor=bg, font=dict(color=ink), hovermode="x unified",
+                      title=dict(text=f"{m['price']}: εβδομαδιαία κεριά και επίπεδα COT", font=dict(size=16)),
+                      legend=dict(orientation="h", y=-0.22),
+                      xaxis=dict(rangeslider=dict(visible=False), type="date",
+                                 rangeselector=dict(
+                                     buttons=[dict(count=6, label="6M", step="month", stepmode="backward"),
+                                              dict(count=1, label="1Y", step="year", stepmode="backward"),
+                                              dict(count=2, label="2Y", step="year", stepmode="backward"),
+                                              dict(step="all", label="Όλα")],
+                                     bgcolor=card, activecolor="#4169E1", bordercolor=line, borderwidth=1,
+                                     font=dict(color=ink), x=0, y=1.02)),
+                      yaxis=dict(title="Τιμή", side="left"))
+    st.plotly_chart(fig, use_container_width=True, config=ZOOM_CFG)
+    with st.popover("Τι σημαίνει αυτό το γράφημα;", use_container_width=True):
+        st.markdown(LEVELS_HELP, unsafe_allow_html=True)
+
+    # πίνακας επιπέδων
+    rows = []
+    last_px = float(ohlc["Close"].iloc[-1])
+    for t, v, _ in levels:
+        rows.append({"Επίπεδο": t, "Τιμή": round(v, 1), "Απόσταση από τιμή": f"{(last_px / v - 1) * 100:+.1f}%"})
+    for d in df["date"][big].tail(5)[::-1]:
+        i = df.index[df["date"] == d][0]
+        rows.append({"Επίπεδο": f"Μεγάλη ροή {d:%d/%m/%Y} ({_fmt(chg[i])})",
+                     "Τιμή": f"{wk['Low'][i]:,.0f} – {wk['High'][i]:,.0f}",
+                     "Απόσταση από τιμή": f"{(last_px / close[i] - 1) * 100:+.1f}%"})
+    ext = df["date"][hi | lo]
+    if len(ext):
+        d = ext.iloc[-1]; i = df.index[df["date"] == d][0]
+        rows.append({"Επίπεδο": f"Τελευταία ακραία εβδομάδα {d:%d/%m/%Y} (index {idx[i]:.0f})",
+                     "Τιμή": f"{wk['Low'][i]:,.0f} – {wk['High'][i]:,.0f}",
+                     "Απόσταση από τιμή": f"{(last_px / close[i] - 1) * 100:+.1f}%"})
+    st.dataframe(pd.DataFrame(rows).astype(str), hide_index=True, use_container_width=True)
