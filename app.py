@@ -185,9 +185,6 @@ tv.ticker_tape(THEME)
 tab_live, tab_chart, tab_scan = st.tabs(["Live αγορές", "Γράφημα", "Ζώνες & 200DMA"])
 
 with tab_live:
-    st.caption("Ζωντανές τιμές από το TradingView (CFD των δεικτών). Μερικές αγορές εμφανίζονται με καθυστέρηση. "
-               "Το VIX εδώ είναι CFD πάνω στα futures του VIX και διαφέρει λίγο από το επίσημο της Cboe. "
-               "Τα ομόλογα (επίσημα στοιχεία) είναι στην καρτέλα «Ζώνες & 200DMA».")
     tv.market_overview(THEME)
 
 with tab_chart:
@@ -275,12 +272,3 @@ with tab_scan:
         st.caption(f"Καμπύλη 2s10s: {spread:+d} μ.β. · τελευταία ημερομηνία {y.index[-1]:%d/%m/%Y}")
     except Exception as e:
         st.warning(f"Δεν ήρθαν δεδομένα από το FRED: {e}")
-
-
-st.divider()
-st.markdown(
-    "Πηγές: live τιμές και γραφήματα από [TradingView](https://www.tradingview.com) · ζώνες και 200DMA από [Yahoo Finance](https://finance.yahoo.com) μέσω yfinance (ανεπίσημη, καθυστέρηση έως ~15΄) · "
-    "αποδόσεις από [FRED](https://fred.stlouisfed.org/) (U.S. Treasury) · "
-    "επίσημο VIX: [Cboe](https://www.cboe.com/tradable_products/vix/) · "
-    "πλήρης προετοιμασία: [Pre-Session Desk](https://claude.ai/artifact/6abitum4jGiQzbHDj2YdcG)"
-)
