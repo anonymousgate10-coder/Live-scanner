@@ -47,6 +47,8 @@ MACRO = {
     "DX-Y.NYB": "Δείκτης δολαρίου (DXY)",
     "CL=F": "Πετρέλαιο WTI",
     "GC=F": "Χρυσός",
+    "SI=F": "Ασήμι",
+    "BTC-USD": "Bitcoin",
     "EURUSD=X": "EUR/USD",
 }
 FRED_YIELDS = {"DGS3MO": "3M", "DGS2": "2Y", "DGS5": "5Y", "DGS10": "10Y", "DGS30": "30Y"}
@@ -154,8 +156,9 @@ def vix_chart(series: pd.Series) -> go.Figure:
                              line=dict(width=2.6, color=ROYAL), name="VIX",
                              hovertemplate="%{x|%d/%m %H:%M}<br>VIX %{y:.2f}<extra></extra>"))
     fig.update_layout(height=300, margin=dict(l=50, r=10, t=10, b=30), showlegend=False,
-                      template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                      font=dict(color="#e8ecff"),
+                      template="plotly_dark" if THEME == "dark" else "plotly_white",
+                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                      font=dict(color="#e8ecff" if THEME == "dark" else "#0b1f5c"),
                       yaxis=dict(range=[9, top]), transition=dict(duration=500, easing="cubic-in-out"))
     return fig
 
@@ -180,15 +183,22 @@ st.caption("Συνοδευτικό του Pre-Session Desk · ώρες Ελλά�
 
 with st.sidebar:
     st.markdown("[Pre-Session Desk](https://claude.ai/artifact/6abitum4jGiQzbHDj2YdcG)")
-THEME = "dark"
+try:
+    THEME = "light" if (st.context.theme.type == "light") else "dark"
+except Exception:
+    THEME = "dark"
 ROYAL = "#4169E1"
+if THEME == "dark":
+    CARD_BG, CARD_BORDER, VALUE, HEAD, TAB = "#060b1a", "#1c2f6b", "#ffffff", "#ffffff", "#7e9cff"
+else:
+    CARD_BG, CARD_BORDER, VALUE, HEAD, TAB = "#f3f6ff", "#c9d6ff", "#0b1f5c", "#0b1f5c", "#1d4ed8"
 
-st.markdown("""
+st.markdown(f"""
 <style>
-[data-testid="stMetric"]{background:#060b1a;border:1px solid #1c2f6b;border-radius:12px;padding:12px 14px}
-[data-testid="stMetricValue"]{color:#ffffff}
-h1,h2,h3{color:#ffffff}
-[data-testid="stTabs"] button[aria-selected="true"] p{color:#7e9cff}
+[data-testid="stMetric"]{{background:{CARD_BG};border:1px solid {CARD_BORDER};border-radius:12px;padding:12px 14px}}
+[data-testid="stMetricValue"]{{color:{VALUE}}}
+h1,h2,h3{{color:{HEAD}}}
+[data-testid="stTabs"] button[aria-selected="true"] p{{color:{TAB}}}
 </style>
 """, unsafe_allow_html=True)
 
@@ -261,7 +271,7 @@ with tab_scan:
             df = df[df["Περιοχή"] == region]
         show_table(df)
 
-        st.subheader("Δολάριο, πετρέλαιο, χρυσός")
+        st.subheader("Δολάριο, εμπορεύματα & Bitcoin")
         show_table(scan_rows(hist, MACRO).drop(columns=["Περιοχή"]))
 
 

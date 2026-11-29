@@ -19,6 +19,8 @@ TICKER_TAPE = [
     {"proName": "INDEX:NKY", "title": "Nikkei 225"},
     {"proName": "OANDA:WTICOUSD", "title": "WTI"},
     {"proName": "OANDA:XAUUSD", "title": "Χρυσός"},
+    {"proName": "OANDA:XAGUSD", "title": "Ασήμι"},
+    {"proName": "BITSTAMP:BTCUSD", "title": "Bitcoin"},
     {"proName": "FX:EURUSD", "title": "EUR/USD"},
 ]
 
@@ -42,11 +44,13 @@ MARKET_TABS = [
         {"s": "SSE:000001", "d": "Shanghai Composite"},
         {"s": "PEPPERSTONE:CN50", "d": "China A50"},
     ]},
-    {"title": "Δολάριο & εμπορεύματα", "symbols": [
+    {"title": "Δολάριο, εμπορεύματα & crypto", "symbols": [
         {"s": "CAPITALCOM:DXY", "d": "Δείκτης δολαρίου"},
         {"s": "FX:EURUSD", "d": "EUR/USD"},
         {"s": "OANDA:WTICOUSD", "d": "Πετρέλαιο WTI"},
         {"s": "OANDA:XAUUSD", "d": "Χρυσός"},
+        {"s": "OANDA:XAGUSD", "d": "Ασήμι"},
+        {"s": "BITSTAMP:BTCUSD", "d": "Bitcoin"},
     ]},
 ]
 
@@ -59,6 +63,8 @@ CHART_SYMBOLS = {
     "DAX": "INDEX:DEU40",
     "Nikkei 225": "INDEX:NKY",
     "Χρυσός": "OANDA:XAUUSD",
+    "Ασήμι": "OANDA:XAGUSD",
+    "Bitcoin": "BITSTAMP:BTCUSD",
 }
 
 
@@ -100,7 +106,8 @@ def advanced_chart(symbol: str, interval: str = "15", theme: str = "light", heig
     _widget("embed-widget-advanced-chart.js", {
         "width": "100%", "height": height - 6, "symbol": symbol, "interval": interval, "timezone": "Europe/Athens",
         "theme": theme, "style": "1", "locale": "el_GR",
-        "backgroundColor": "#000000", "gridColor": "rgba(65,105,225,0.10)", "allow_symbol_change": True,
+        "backgroundColor": "#000000" if theme == "dark" else "#FFFFFF",
+        "gridColor": "rgba(65,105,225,0.10)", "allow_symbol_change": True,
         "hide_side_toolbar": False, "calendar": False,
         "studies": ["STD;EMA", "STD;VWAP"], "support_host": "https://www.tradingview.com",
     }, height=height)
