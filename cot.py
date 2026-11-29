@@ -79,9 +79,9 @@ def fetch_price(sym: str) -> pd.Series:
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
-def fetch_ohlc(sym: str) -> pd.DataFrame:
+def fetch_ohlc(sym: str, interval: str = "1wk") -> pd.DataFrame:
     try:
-        px = yf.download(sym, period="3y", interval="1wk", progress=False, auto_adjust=False)
+        px = yf.download(sym, period="3y", interval=interval, progress=False, auto_adjust=False)
         if isinstance(px.columns, pd.MultiIndex):
             px.columns = px.columns.get_level_values(0)
         return px[["Open", "High", "Low", "Close"]].dropna()
@@ -424,13 +424,18 @@ def render(theme: str = "dark") -> None:
 
 def _levels_section(df, m, spec, tpl, bg, ink, card, line, dark) -> None:
     st.markdown("### Επίπεδα από το COT πάνω στην τιμή")
-    ohlc = fetch_ohlc(m["price"])
+    tf = st.radio("Κεριά", ["Ημερήσια", "Εβδομαδιαία"], horizontal=True, key="cot_tf")
+    weekly = fetch_ohlc(m["price"], "1wk")
+    ohlc = weekly if tf == "Εβδομαδιαία" else fetch_ohlc(m["price"], "1d")
+    if ohlc.empty:
+        ohlc = weekly
     if ohlc.empty:
         st.info("Δεν ήρθαν τιμές για το γράφημα επιπέδων. Δοκίμασε ξανά σε λίγο.")
         return
     ohlc = ohlc[ohlc.index >= df["date"].min() - pd.Timedelta(days=7)]
     # τιμή της εβδομάδας κάθε αναφοράς (εβδομαδιαίο κερί που περιέχει την Τρίτη)
-    wk = ohlc.reindex(df["date"], method="ffill")
+    base = weekly if not weekly.empty else ohlc
+    wk = base.reindex(df["date"], method="ffill")
     wk.index = df.index
     close = wk["Close"]
 
@@ -441,7 +446,7 @@ def _levels_section(df, m, spec, tpl, bg, ink, card, line, dark) -> None:
     colors = {g[0]: g[3] for g in m["groups"]}
 
     fig = go.Figure(go.Candlestick(x=ohlc.index, open=ohlc["Open"], high=ohlc["High"], low=ohlc["Low"],
-                                   close=ohlc["Close"], name="Τιμή (εβδομαδιαία)",
+                                   close=ohlc["Close"], name=f"Τιμή ({tf.lower()})",
                                    increasing_line_color="#4ADE80" if dark else "#15803D",
                                    decreasing_line_color="#F87171" if dark else "#B91C1C"))
     levels = []
@@ -480,17 +485,27 @@ def _levels_section(df, m, spec, tpl, bg, ink, card, line, dark) -> None:
 
     fig.update_layout(template=tpl, height=620, margin=dict(l=10, r=60, t=70, b=10),
                       paper_bgcolor=bg, plot_bgcolor=bg, font=dict(color=ink), hovermode="x unified",
-                      title=dict(text=f"{m['price']}: εβδομαδιαία κεριά και επίπεδα COT", font=dict(size=16)),
+                      title=dict(text=f"{m['price']}: {tf.lower()} κεριά και επίπεδα COT", font=dict(size=16)),
                       legend=dict(orientation="h", y=-0.22),
                       xaxis=dict(rangeslider=dict(visible=False), type="date",
                                  rangeselector=dict(
-                                     buttons=[dict(count=6, label="6M", step="month", stepmode="backward"),
+                                     buttons=[dict(count=1, label="1M", step="month", stepmode="backward"),
+                                              dict(count=3, label="3M", step="month", stepmode="backward"),
+                                              dict(count=6, label="6M", step="month", stepmode="backward"),
                                               dict(count=1, label="1Y", step="year", stepmode="backward"),
                                               dict(count=2, label="2Y", step="year", stepmode="backward"),
                                               dict(step="all", label="Όλα")],
                                      bgcolor=card, activecolor="#4169E1", bordercolor=line, borderwidth=1,
                                      font=dict(color=ink), x=0, y=1.02)),
                       yaxis=dict(title="Τιμή", side="left"))
+    if tf == "Ημερήσια":
+        x1 = ohlc.index.max() + pd.Timedelta(days=5)
+        fig.update_xaxes(range=[x1 - pd.Timedelta(days=183), x1],
+                         rangebreaks=[dict(bounds=["sat", "mon"])])
+        win = ohlc[ohlc.index >= x1 - pd.Timedelta(days=183)]
+        ys = [win["Low"].min(), win["High"].max()] + [v for _, v, _ in levels]
+        pad = (max(ys) - min(ys)) * 0.06
+        fig.update_yaxes(range=[min(ys) - pad, max(ys) + pad])
     st.plotly_chart(fig, use_container_width=True, config=ZOOM_CFG)
     with st.popover("Τι σημαίνει αυτό το γράφημα;", use_container_width=True):
         st.markdown(LEVELS_HELP, unsafe_allow_html=True)
