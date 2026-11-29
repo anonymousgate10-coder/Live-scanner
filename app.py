@@ -204,21 +204,24 @@ h1,h2,h3{{color:{HEAD}}}
 </style>
 """, unsafe_allow_html=True)
 
-# Όταν αλλάζει το θέμα από το μενού (⋮ → Light/Dark), ξαναφορτώνει η σελίδα
-# ώστε τα widgets του TradingView να πάρουν τα σωστά χρώματα.
+# Όταν αλλάζει το θέμα από το μενού (⋮ → Light/Dark), ξαναφορτώνει τη σελίδα
+# ΜΙΑ φορά, ώστε τα widgets του TradingView να πάρουν τα σωστά χρώματα.
 components.html(f"""<script>
 const want = "{THEME}";
-setInterval(() => {{
+const timer = setInterval(() => {{
   try {{
     const app = window.parent.document.querySelector('.stApp');
     if (!app) return;
     const m = getComputedStyle(app).backgroundColor.match(/\\d+/g);
     if (!m) return;
-    const lum = (0.299*m[0] + 0.587*m[1] + 0.114*m[2]);
-    const now = lum > 128 ? "light" : "dark";
-    if (now !== want) window.parent.location.reload();
-  }} catch (e) {{}}
-}}, 800);
+    const now = (0.299*m[0] + 0.587*m[1] + 0.114*m[2]) > 128 ? "light" : "dark";
+    const key = "tvThemeReloadedFor";
+    if (now === want) {{ window.parent.sessionStorage.removeItem(key); return; }}
+    if (window.parent.sessionStorage.getItem(key) === now) {{ clearInterval(timer); return; }}
+    window.parent.sessionStorage.setItem(key, now);
+    window.parent.location.reload();
+  }} catch (e) {{ clearInterval(timer); }}
+}}, 1500);
 </script>""", height=0)
 
 tv.ticker_tape(THEME)
