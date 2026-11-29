@@ -196,9 +196,11 @@ else:
     CARD_BG, CARD_BORDER, VALUE, HEAD, TAB = "#f3f6ff", "#c9d6ff", "#0b1f5c", "#0b1f5c", "#1d4ed8"
 
 st.markdown(f"""
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
 <style>
 [data-testid="stMetric"]{{background:{CARD_BG};border:1px solid {CARD_BORDER};border-radius:12px;padding:12px 14px}}
-[data-testid="stMetricValue"]{{color:{VALUE}}}
+[data-testid="stMetricValue"]{{color:{VALUE};font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:600}}
+[data-testid="stMetricDelta"]{{font-family:"IBM Plex Mono",ui-monospace,monospace}}
 h1,h2,h3{{color:{HEAD}}}
 [data-testid="stTabs"] button[aria-selected="true"] p{{color:{TAB}}}
 </style>
