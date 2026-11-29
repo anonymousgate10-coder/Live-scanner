@@ -783,5 +783,14 @@
  "earningsSoon": [
   "AVGO",
   "MU"
- ]
+ ],
+ "fg": {
+  "score": 24.89,
+  "rating": "extreme fear",
+  "prev_close": 15.6,
+  "prev_week": 18.59,
+  "prev_month": 32.89,
+  "date": "27/11",
+  "src": "CNN Business Fear & Greed Index"
+ }
 }

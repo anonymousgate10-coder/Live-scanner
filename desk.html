@@ -108,7 +108,7 @@ __DESK_DATA__
 
 <section class="band" id="bias">
 <div class="wrap">
-<h2>Bias της αγοράς: 8 παράγοντες</h2>
+<h2>Bias της αγοράς: 9 παράγοντες</h2>
 <p class="sub">Κάθε παράγοντας παίρνει βαθμό από −2 έως +1 ή από −1 έως +1. Το σύνολο κανονικοποιείται από −100 (bearish) έως +100 (bullish). Υπολογίζεται αυτόματα με κάθε ενημέρωση.</p>
 <div class="biasgrid">
 <div class="biasbox">
@@ -202,6 +202,7 @@ __DESK_DATA__
 <a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm">Fed: FOMC</a>
 <a href="https://www.bls.gov/schedule/news_release/">BLS: ημερολόγιο</a>
 <a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html">CME FedWatch</a>
+<a href="https://edition.cnn.com/markets/fear-and-greed">CNN Fear &amp; Greed</a>
 <a href="https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve">U.S. Treasury: αποδόσεις</a>
 <a href="https://www.cboe.com/tradable_products/vix/">Cboe VIX</a>
 <a href="https://ec.europa.eu/eurostat/news/release-calendar">Eurostat</a>
@@ -231,7 +232,7 @@ let saved0='dark';try{saved0=localStorage.getItem('desk-theme')||'dark'}catch(e)
 setDesk('__DESK_THEME__');
 $('themebtn').addEventListener('click',()=>setDesk(root.getAttribute('data-desk')==='light'?'dark':'light'));
 
-/* ---------- Bias: 8 παράγοντες ---------- */
+/* ---------- Bias: 9 παράγοντες ---------- */
 const S=t=>D.scanner.find(r=>r.t===t)||{};
 const spy=S('SPY'),qqq=S('QQQ'),iwm=S('IWM');
 const trend=(r)=>{if(!r.p||!r.ma200)return [0,'—'];const a50=r.ma50?r.p>r.ma50:null,a200=r.p>r.ma200;
@@ -242,6 +243,10 @@ const vixLvl=vix<17?1:vix<20?0:vix<25?-1:-2;
 const vixChg=vprev?(vix/vprev-1)*100:0;
 const yr=D.yields.rows.find(r=>r[0]==='10Y'),ych=Math.round((yr[2]-yr[1])*100);
 const fn=D.fed.next||{hike:0,cut:0};
+const fg=D.fg||{},fgv=fg.score;
+const fgS=fgv==null?0:fgv<=45?-1:fgv<55?0:fgv<=75?1:0;
+const fgR={'extreme fear':'Ακραίος φόβος','fear':'Φόβος','neutral':'Ουδέτερο','greed':'Απληστία','extreme greed':'Ακραία απληστία'};
+const fgTxt=fgv==null?'—':`${Math.round(fgv)} · ${fgR[fg.rating]||esc(fg.rating||'')}${fg.prev_week!=null?` (πριν 1 εβδ.: ${Math.round(fg.prev_week)})`:''}`;
 const F=[
  ['Τάση S&P 500 (SPY vs 50/200DMA)',...trend(spy),2,'Πάνω και από τους δύο = ανοδική δομή, κάτω και από τους δύο = καθοδική'],
  ['Τάση Nasdaq 100 (QQQ)',...trend(qqq),1,'Η ηγεσία του tech επιβεβαιώνει ή όχι την κίνηση του SPX'],
@@ -250,6 +255,7 @@ const F=[
  ['Τάση VIX 5 ημερών',vixChg<-10?1:vixChg>10?-1:0,`${vixChg>0?'+':''}${gr(vixChg,1)}% (από ${gr(vprev)})`,1,'Πτώση πάνω από 10% = ο φόβος υποχωρεί'],
  ['Απόδοση 10ετούς (5 ημέρες)',ych<=-5?1:ych>=5?-1:0,`${gr(yr[2])}% (${ych>0?'+':''}${ych} μ.β.)`,1,'Άνοδος αποδόσεων πιέζει τις αποτιμήσεις, κυρίως στο tech'],
  ['Fed: τιμολόγηση επόμενης συνεδρίασης',fn.hike>=60?-1:fn.cut>=60?1:0,`Αύξηση ${gr(fn.hike,1)}% · μείωση ${gr(fn.cut,1)}% (${esc(fn.meeting||'')})`,1,'Αυστηροποίηση = αρνητικό για τις μετοχές'],
+ ['CNN Fear & Greed',fgS,fgTxt,1,'≤45 (φόβος) −1 · 45–55 0 · 55–75 (απληστία) +1 · >75 0 (υπερβολική απληστία, κίνδυνος αντιστροφής)'],
  ['Momentum 1 μήνα (SPY)',spy.m1>2?1:spy.m1<-2?-1:0,`${spy.m1>0?'+':''}${gr(spy.m1)}%`,1,'Πάνω από +2% θετικό, κάτω από −2% αρνητικό'],
 ];
 let tot=0,max=0;
