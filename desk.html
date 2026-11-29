@@ -92,7 +92,6 @@ __DESK_DATA__
 <section class="band hero" id="verdict">
 <div class="wrap">
 <div>
-<p class="stamp" id="stamp"></p>
 <h1 id="v-title"></h1>
 <p id="v-text"></p>
 <div class="kpis" id="kpis"></div>
@@ -214,7 +213,6 @@ __DESK_DATA__
 <a href="https://www.bloomberg.com/markets">Bloomberg Markets</a>
 <a href="https://bigdata.com">Bigdata.com</a>
 </div>
-<p class="src" style="margin-top:18px">Ανάλυση και εκπαίδευση, όχι επενδυτική συμβουλή.</p>
 </div>
 </section>
 
@@ -273,7 +271,7 @@ $('b-env').textContent=env+(hiWeek?` · ${hiWeek} γεγονότα υψηλής 
 $('b-env').style.background=`color-mix(in srgb, ${envc} 16%, transparent)`;$('b-env').style.color=envc;
 $('b-table').tBodies[0].innerHTML=F.map(f=>{const s=f[1]*f[3];return `<tr><td><b>${esc(f[0])}</b>${f[3]>1?' <span class="src">(×'+f[3]+')</span>':''}</td><td>${esc(f[2])}</td><td class="n"><span class="pill ${s>0?'p':s<0?'n':'z'}">${s>0?'+':''}${s}</span></td><td class="src">${esc(f[4])}</td></tr>`}).join('');
 
-$('stamp').textContent='Ενημέρωση: '+D.updated+' · Αγορές: '+D.marketsAsOf;
+
 $('v-title').textContent=D.verdict.title;
 $('v-text').textContent=D.verdict.text;
 $('kpis').innerHTML=D.verdict.kpis.map(k=>`<div class="kpi"><b>${esc(k[0])}</b><span>${esc(k[1])}</span></div>`).join('');

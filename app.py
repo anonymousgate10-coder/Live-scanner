@@ -182,7 +182,6 @@ def market_status() -> str:
 
 # ---------- Σελίδα ----------
 st.title("Live Market Scanner")
-st.caption("Συνοδευτικό του Pre-Session Desk · ώρες Ελλάδας · ανάλυση/εκπαίδευση, όχι επενδυτική συμβουλή")
 
 with st.sidebar:
     st.markdown("**Win Dashboard**")
