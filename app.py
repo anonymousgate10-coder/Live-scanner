@@ -15,6 +15,7 @@ import yfinance as yf
 
 import streamlit.components.v1 as components
 
+import pre_session
 import tv_widgets as tv
 
 ATHENS = ZoneInfo("Europe/Athens")
@@ -184,7 +185,7 @@ st.title("Live Market Scanner")
 st.caption("Συνοδευτικό του Pre-Session Desk · ώρες Ελλάδας · ανάλυση/εκπαίδευση, όχι επενδυτική συμβουλή")
 
 with st.sidebar:
-    st.markdown("[Pre-Session Desk](https://claude.ai/artifact/6abitum4jGiQzbHDj2YdcG)")
+    st.markdown("**Win Dashboard**")
 try:
     THEME = "light" if (st.context.theme.type == "light") else "dark"
 except Exception:
@@ -227,7 +228,10 @@ const timer = setInterval(() => {{
 </script>""", height=0)
 
 tv.ticker_tape(THEME)
-tab_live, tab_chart, tab_scan = st.tabs(["Live αγορές", "Γράφημα", "Ζώνες & 200DMA"])
+tab_desk, tab_live, tab_chart, tab_scan = st.tabs(["Pre-Session", "Live αγορές", "Γράφημα", "Ζώνες & 200DMA"])
+
+with tab_desk:
+    pre_session.render(THEME)
 
 with tab_live:
     tv.market_overview(THEME)

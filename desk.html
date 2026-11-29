@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<base target="_blank">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pre-Session Desk</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a trader's pre-session sheet — terse, numeric, verdict first.
+   IDEA: the clipboard a futures desk pins up before the open: one verdict, then the gauges.
+   PICTURE: the VIX gauge with its five trading zones and the last 12 closes, beside the verdict.
+   COLOUR and TYPE: black + royal blue (dark) or white + blue (light); green/red only for moves. IBM Plex Sans + IBM Plex Mono for figures.
+   LAYOUT: verdict band with gauge, then calendar, scanner, yields/Fed, earnings, news, checklist, sources. */
+:root{color-scheme:dark;--bg:#000000;--ink:#E8ECFF;--mute:#8C96B8;--line:#1A2448;--card:#070D1F;--accent:#4169E1;--accentink:#7E9CFF;--hero:#060B1A;--heroink:#E8ECFF;--gbox:#0A1128;--red:#F87171;--grn:#4ADE80;--soon:#2A1615}
+:root[data-desk=light]{color-scheme:light;--bg:#FFFFFF;--ink:#0B1F5C;--mute:#5A6A9A;--line:#DCE4FA;--card:#F3F6FF;--accent:#1D4ED8;--accentink:#1D4ED8;--hero:#EEF3FF;--heroink:#0B1F5C;--gbox:#0B1F5C;--red:#B91C1C;--grn:#15803D;--soon:#FFF1F0}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "IBM Plex Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,.big{font-family:"IBM Plex Sans",sans-serif;font-weight:700;letter-spacing:-.015em}
+td.n,.time,.kpi b,.meterlbl{font-family:"IBM Plex Mono",ui-monospace,monospace}
+h1{font-size:clamp(30px,4.4vw,46px);line-height:1.05;margin:0 0 10px;text-wrap:balance}
+h2{font-size:24px;line-height:1.15;margin:0 0 4px}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.hero{background:var(--hero);color:var(--heroink);border-bottom:1px solid var(--line)}
+.hero .wrap{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);gap:clamp(20px,4vw,48px);align-items:center}
+.hero p{margin:0 0 8px;max-width:62ch}
+.stamp{font-size:13px;color:var(--mute)}
+.kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:18px}
+.kpi{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.kpi b{color:var(--accentink)}
+.kpi b{display:block;font:600 clamp(22px,3vw,30px)/1.1 "IBM Plex Mono",monospace}
+.kpi span{font-size:13px}
+.gauge{background:var(--gbox);color:#E8ECFF;border-radius:14px;padding:18px;border:1px solid #1c2f6b}
+.fig{position:relative;min-height:220px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+.sub{color:var(--mute);font-size:14px;margin:0 0 16px}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(20px,3vw,40px)}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-weight:600;font-size:13px;color:var(--mute);border-bottom:1px solid var(--line);padding:8px 8px}
+td{border-bottom:1px solid var(--line);padding:9px 8px;vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.up{color:var(--grn)}.dn{color:var(--red)}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:1px 8px;border-radius:99px;background:var(--card);border:1px solid var(--line);white-space:nowrap}
+.tag.hi{background:var(--red);color:#fff;border-color:transparent}
+.tag.wk{background:var(--accent);color:#fff;border-color:transparent}
+.day{font:700 15px "IBM Plex Sans",sans-serif;padding-top:18px}
+.time{white-space:nowrap;font-variant-numeric:tabular-nums;font-weight:600}
+.scroll{overflow-x:auto}
+.nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line);display:flex;gap:4px;overflow-x:auto;padding:6px max(5vw,16px)}
+.nav a{flex:none;color:var(--ink);text-decoration:none;font-size:14px;padding:10px 10px;border-radius:8px}
+.nav a:hover,.nav a:focus-visible{background:var(--card);outline:none}
+.news li{margin:0 0 12px}.news small,.src{color:var(--mute);font-size:13px}
+a{color:inherit}
+.check label{display:flex;gap:12px;align-items:flex-start;padding:10px 0;border-bottom:1px solid var(--line);cursor:pointer;min-height:44px}
+.check input{width:20px;height:20px;margin-top:2px;accent-color:var(--accent);flex:none}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.links a{border:1px solid var(--line);border-radius:8px;padding:10px 12px;text-decoration:none;font-size:14px}
+.links a:hover{background:var(--card)}
+button{font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:10px 14px;min-height:44px;cursor:pointer}
+html{scroll-padding-top:72px}
+.themebtn{display:none!important;margin-left:auto;flex:none;font:inherit;font-size:14px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:8px 12px;min-height:40px;cursor:pointer}
+.biasgrid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:clamp(20px,3vw,40px);align-items:start}
+.biasbox{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:20px}
+.biaslabel{font:700 clamp(28px,4vw,40px)/1.05 "IBM Plex Sans",sans-serif;margin:4px 0 6px}
+.meter{position:relative;height:14px;border-radius:99px;background:linear-gradient(90deg,var(--red),#8C96B8 50%,var(--grn));margin:18px 0 6px}
+.meter i{position:absolute;top:-5px;width:4px;height:24px;border-radius:2px;background:var(--ink);transform:translateX(-2px)}
+.meterlbl{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.env{margin-top:16px;padding:12px 14px;border-radius:10px;font-weight:600}
+.pill{display:inline-block;min-width:34px;text-align:center;font-weight:700;border-radius:6px;padding:1px 6px}
+.pill.p{background:color-mix(in srgb,var(--grn) 18%,transparent);color:var(--grn)}.pill.n{background:color-mix(in srgb,var(--red) 18%,transparent);color:var(--red)}.pill.z{background:var(--line);color:var(--mute)}
+@media(max-width:860px){.biasgrid{grid-template-columns:minmax(0,1fr)}}
+tbody tr{transition:background .2s}tbody tr:hover{background:var(--card)}
+tr.soon td{background:var(--soon)}
+.nav a.on{background:var(--accent);color:#fff}
+@media(prefers-reduced-motion:no-preference){html{scroll-behavior:smooth}.band.reveal{opacity:0;transform:translateY(14px);transition:opacity .6s ease,transform .6s ease}.band.reveal.in{opacity:1;transform:none}.nav a{transition:background .2s,color .2s}}
+@media(max-width:860px){.hero .wrap,.grid2{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.kpis{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+@media(prefers-reduced-motion:no-preference){.needle{transition:transform .9s cubic-bezier(.2,.8,.2,1)}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+
+<script id="desk-data" type="application/json">
+__DESK_DATA__
+</script>
+
+<nav class="nav scroll" aria-label="Ενότητες" onclick="var a=event.target.closest('a[href^=&quot;#&quot;]');if(a){event.preventDefault();document.querySelector(a.getAttribute('href')).scrollIntoView({behavior:'smooth'})}">
+<a href="#verdict">Εικόνα</a><a href="#bias">Bias</a><a href="#calendar">Ημερολόγιο</a><a href="#scanner">Δείκτες</a><a href="#rates">Ομόλογα & Fed</a><a href="#earnings">Κέρδη Top 20</a><a href="#news">Νέα</a><a href="#check">Checklist</a><a href="#sources">Πηγές</a><button type="button" class="themebtn" id="themebtn">Light</button>
+</nav>
+
+<section class="band hero" id="verdict">
+<div class="wrap">
+<div>
+<p class="stamp" id="stamp"></p>
+<h1 id="v-title"></h1>
+<p id="v-text"></p>
+<div class="kpis" id="kpis"></div>
+</div>
+<div class="gauge">
+<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;flex-wrap:wrap">
+<strong style="font-family:'IBM Plex Sans',sans-serif">VIX: ζώνες του συστήματός σου</strong>
+<span style="font-size:13px;opacity:.75" id="vix-src"></span>
+</div>
+<div class="fig" id="vixfig" style="min-height:250px"><svg id="vixsvg" role="img" aria-label="VIX: τελευταίο κλείσιμο και ζώνες"></svg></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="bias">
+<div class="wrap">
+<h2>Bias της αγοράς: 8 παράγοντες</h2>
+<p class="sub">Κάθε παράγοντας παίρνει βαθμό από −2 έως +1 ή από −1 έως +1. Το σύνολο κανονικοποιείται από −100 (bearish) έως +100 (bullish). Υπολογίζεται αυτόματα με κάθε ενημέρωση.</p>
+<div class="biasgrid">
+<div class="biasbox">
+<div class="src">Συνολικό bias</div>
+<div class="biaslabel" id="b-label"></div>
+<div id="b-score" class="src"></div>
+<div class="meter"><i id="b-needle"></i></div>
+<div class="meterlbl"><span>Bearish −100</span><span>0</span><span>+100 Bullish</span></div>
+<div class="env" id="b-env"></div>
+</div>
+<div class="scroll"><table class="stack" id="b-table"><thead><tr><th>Παράγοντας</th><th>Τιμή</th><th class="n">Βαθμός</th><th>Ερμηνεία</th></tr></thead><tbody></tbody></table></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="calendar">
+<div class="wrap">
+<h2>Ημερολόγιο εβδομάδας</h2>
+<p class="sub" id="cal-note"></p>
+<div class="scroll"><table class="stack" id="cal"><thead><tr><th>Ώρα</th><th>Γεγονός</th><th class="n">Πρόβλεψη</th><th class="n">Προηγ.</th><th>Επίδραση</th><th>Πηγή</th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="scanner" style="background:var(--card)">
+<div class="wrap">
+<h2>Scanner παγκόσμιων δεικτών</h2>
+<p class="sub" id="scan-src"></p>
+<div class="scroll"><table id="scan"><thead><tr><th>Αγορά</th><th>ETF</th><th class="n">Τιμή</th><th class="n">1 μέρα</th><th class="n">5 μέρες</th><th class="n">1 μήνας</th><th class="n">vs 200DMA</th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="rates">
+<div class="wrap grid2">
+<div>
+<h2>Αμερικανικά ομόλογα</h2>
+<p class="sub" id="y-src"></p>
+<table id="ylds"><thead><tr><th>Λήξη</th><th class="n" id="y-from"></th><th class="n" id="y-to"></th><th class="n">Μεταβολή</th></tr></thead><tbody></tbody></table>
+<p class="src" id="spread"></p>
+</div>
+<div>
+<h2>Fed: τι τιμολογεί η αγορά</h2>
+<p class="sub" id="fed-sub"></p>
+<table class="stack" id="fed"><thead><tr><th>Συνεδρίαση</th><th class="n">Καμία αλλαγή</th><th class="n">Πιθανότερο σενάριο</th></tr></thead><tbody></tbody></table>
+<p class="src" id="fed-note"></p>
+</div>
+</div>
+</section>
+
+<section class="band" id="earnings" style="background:var(--card)">
+<div class="wrap">
+<h2>Ημερολόγιο κερδών: οι 20 μεγαλύτερες των ΗΠΑ</h2>
+<p class="sub" id="earn-src"></p>
+<div class="scroll"><table class="stack" id="earn"><thead><tr><th class="n">#</th><th>Εταιρεία</th><th class="n">Κεφαλαιοποίηση</th><th>Επόμενα κέρδη</th><th>Τρίμηνο</th><th class="n">Τιμή</th><th class="n">1 μέρα</th><th class="n">5 μέρες</th></tr></thead><tbody></tbody></table></div>
+</div>
+</section>
+
+<section class="band" id="news">
+<div class="wrap">
+<h2>Τα νέα που κινούν S&P 500, Nasdaq και Dow</h2>
+<p class="sub">Μόνο ό,τι αλλάζει το bias ή το ρίσκο της εβδομάδας.</p>
+<ol class="news" id="newslist"></ol>
+</div>
+</section>
+
+<section class="band" id="check" style="background:var(--card)">
+<div class="wrap grid2">
+<div>
+<h2>Checklist πριν το session</h2>
+<p class="sub">Μένει αποθηκευμένο μόνο σε αυτόν τον browser και μηδενίζεται κάθε μέρα.</p>
+<div class="check" id="checklist"></div>
+<p><button type="button" id="reset">Καθαρισμός</button></p>
+</div>
+<div>
+<h2>Οι κανόνες σου για το VIX</h2>
+<table><tbody>
+<tr><td>Κάτω από 13</td><td>Πολύ χαμηλό: προσοχή στις απότομες ανατροπές</td></tr>
+<tr><td>13–17</td><td>Ιδανικό</td></tr>
+<tr><td>17–20</td><td>Καλό</td></tr>
+<tr><td>20–25</td><td>Προσοχή: μειωμένο ρίσκο, μόνο grade-A</td></tr>
+<tr><td>Πάνω από 25</td><td>Εκτός αγοράς</td></tr>
+</tbody></table>
+</div>
+</div>
+</section>
+
+<section class="band" id="sources">
+<div class="wrap">
+<h2>Πηγές και γρήγορα links</h2>
+<p class="sub">Επίσημες πηγές πρώτα. Οι υπόλοιπες χρησιμοποιούνται για προβλέψεις και επιβεβαίωση.</p>
+<div class="links">
+<a href="https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm">Fed: FOMC</a>
+<a href="https://www.bls.gov/schedule/news_release/">BLS: ημερολόγιο</a>
+<a href="https://www.cmegroup.com/markets/interest-rates/cme-fedwatch-tool.html">CME FedWatch</a>
+<a href="https://home.treasury.gov/resource-center/data-chart-center/interest-rates/TextView?type=daily_treasury_yield_curve">U.S. Treasury: αποδόσεις</a>
+<a href="https://www.cboe.com/tradable_products/vix/">Cboe VIX</a>
+<a href="https://ec.europa.eu/eurostat/news/release-calendar">Eurostat</a>
+<a href="https://www.ecb.europa.eu/press/calendars/html/index.en.html">ECB</a>
+<a href="https://www.forexfactory.com/calendar">Forex Factory</a>
+<a href="https://www.myfxbook.com/forex-economic-calendar">Myfxbook</a>
+<a href="https://www.fxstreet.com/economic-calendar">FXStreet</a>
+<a href="https://www.investing.com/economic-calendar/">Investing.com</a>
+<a href="https://www.bloomberg.com/markets">Bloomberg Markets</a>
+<a href="https://bigdata.com">Bigdata.com</a>
+</div>
+<p class="src" style="margin-top:18px">Ανάλυση και εκπαίδευση, όχι επενδυτική συμβουλή.</p>
+</div>
+</section>
+
+<script>
+{
+const D=JSON.parse(document.getElementById('desk-data').textContent);
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const gr=(x,d=2)=>Number(x).toLocaleString('el-GR',{minimumFractionDigits:d,maximumFractionDigits:d});
+const pct=x=>`<span class="${x>0?'up':x<0?'dn':''}">${x>0?'+':''}${gr(x)}%</span>`;
+
+
+const root=document.documentElement;
+const setDesk=t=>{root.setAttribute('data-desk',t);$('themebtn').textContent=t==='light'?'Dark':'Light';try{localStorage.setItem('desk-theme',t)}catch(e){}};
+let saved0='dark';try{saved0=localStorage.getItem('desk-theme')||'dark'}catch(e){}
+setDesk('__DESK_THEME__');
+$('themebtn').addEventListener('click',()=>setDesk(root.getAttribute('data-desk')==='light'?'dark':'light'));
+
+/* ---------- Bias: 8 παράγοντες ---------- */
+const S=t=>D.scanner.find(r=>r.t===t)||{};
+const spy=S('SPY'),qqq=S('QQQ'),iwm=S('IWM');
+const trend=(r)=>{if(!r.p||!r.ma200)return [0,'—'];const a50=r.ma50?r.p>r.ma50:null,a200=r.p>r.ma200;
+ const txt=`${gr(r.p)} · 50DMA ${r.ma50?gr(r.ma50):'—'} · 200DMA ${gr(r.ma200)}`;
+ if(a200&&a50!==false)return [1,txt];if(!a200&&a50!==true)return [-1,txt];return [0,txt]};
+const vix=D.vix.last,vprev=D.vix.prev5;
+const vixLvl=vix<17?1:vix<20?0:vix<25?-1:-2;
+const vixChg=vprev?(vix/vprev-1)*100:0;
+const yr=D.yields.rows.find(r=>r[0]==='10Y'),ych=Math.round((yr[2]-yr[1])*100);
+const fn=D.fed.next||{hike:0,cut:0};
+const F=[
+ ['Τάση S&P 500 (SPY vs 50/200DMA)',...trend(spy),2,'Πάνω και από τους δύο = ανοδική δομή, κάτω και από τους δύο = καθοδική'],
+ ['Τάση Nasdaq 100 (QQQ)',...trend(qqq),1,'Η ηγεσία του tech επιβεβαιώνει ή όχι την κίνηση του SPX'],
+ ['Small caps (IWM): συμμετοχή',...trend(iwm),1,'Ευρεία συμμετοχή στηρίζει την τάση'],
+ ['Επίπεδο VIX',vixLvl,`${gr(vix)} (ζώνη ${vix<13?'<13':vix<17?'13–17':vix<20?'17–20':vix<25?'20–25':'>25'})`,1,'<17 +1 · 17–20 0 · 20–25 −1 · >25 −2'],
+ ['Τάση VIX 5 ημερών',vixChg<-10?1:vixChg>10?-1:0,`${vixChg>0?'+':''}${gr(vixChg,1)}% (από ${gr(vprev)})`,1,'Πτώση πάνω από 10% = ο φόβος υποχωρεί'],
+ ['Απόδοση 10ετούς (5 ημέρες)',ych<=-5?1:ych>=5?-1:0,`${gr(yr[2])}% (${ych>0?'+':''}${ych} μ.β.)`,1,'Άνοδος αποδόσεων πιέζει τις αποτιμήσεις, κυρίως στο tech'],
+ ['Fed: τιμολόγηση επόμενης συνεδρίασης',fn.hike>=60?-1:fn.cut>=60?1:0,`Αύξηση ${gr(fn.hike,1)}% · μείωση ${gr(fn.cut,1)}% (${esc(fn.meeting||'')})`,1,'Αυστηροποίηση = αρνητικό για τις μετοχές'],
+ ['Momentum 1 μήνα (SPY)',spy.m1>2?1:spy.m1<-2?-1:0,`${spy.m1>0?'+':''}${gr(spy.m1)}%`,1,'Πάνω από +2% θετικό, κάτω από −2% αρνητικό'],
+];
+let tot=0,max=0;
+F.forEach(f=>{const s=f[1],w=f[3];tot+=s*w;max+=(f[0]==='Επίπεδο VIX'?2:1)*w});
+const score=Math.round(tot/max*100);
+const label=score>=40?'Bullish':score>=15?'Ήπια bullish':score>-15?'Ουδέτερο / μικτό':score>-40?'Ήπια bearish':'Bearish';
+$('b-label').textContent=label;
+$('b-label').style.color=score>=15?'var(--grn)':score<=-15?'var(--red)':'var(--ink)';
+$('b-score').textContent=`Βαθμολογία ${score>0?'+':''}${score} από ±100 · ${F.length} παράγοντες`;
+$('b-needle').style.left=((score+100)/2)+'%';
+const todayISO=new Date().toLocaleDateString('sv-SE',{timeZone:'Europe/Athens'});
+const hiToday=(D.calendar.find(d=>d.iso===todayISO)?.items||[]).filter(i=>i[4]==='h');
+const hiWeek=D.calendar.filter(d=>d.iso&&d.iso>=todayISO).reduce((n,d)=>n+d.items.filter(i=>i[4]==='h').length,0);
+let env,envc;
+if(vix>=25){env='Περιβάλλον: εκτός αγοράς (VIX πάνω από 25)';envc='var(--red)'}
+else if(vix>=20||hiToday.length){env=`Περιβάλλον: προσοχή · μόνο grade-A, μειωμένο ρίσκο${hiToday.length?` · ${hiToday.length} ανακοινώσεις υψηλής επίδρασης σήμερα`:''}`;envc='#D97706'}
+else {env='Περιβάλλον: κατάλληλο για trend following, εφόσον υπάρχει setup';envc='var(--grn)'}
+$('b-env').textContent=env+(hiWeek?` · ${hiWeek} γεγονότα υψηλής επίδρασης μέχρι το τέλος της εβδομάδας`:'');
+$('b-env').style.background=`color-mix(in srgb, ${envc} 16%, transparent)`;$('b-env').style.color=envc;
+$('b-table').tBodies[0].innerHTML=F.map(f=>{const s=f[1]*f[3];return `<tr><td><b>${esc(f[0])}</b>${f[3]>1?' <span class="src">(×'+f[3]+')</span>':''}</td><td>${esc(f[2])}</td><td class="n"><span class="pill ${s>0?'p':s<0?'n':'z'}">${s>0?'+':''}${s}</span></td><td class="src">${esc(f[4])}</td></tr>`}).join('');
+
+$('stamp').textContent='Ενημέρωση: '+D.updated+' · Αγορές: '+D.marketsAsOf;
+$('v-title').textContent=D.verdict.title;
+$('v-text').textContent=D.verdict.text;
+$('kpis').innerHTML=D.verdict.kpis.map(k=>`<div class="kpi"><b>${esc(k[0])}</b><span>${esc(k[1])}</span></div>`).join('');
+$('vix-src').textContent=D.vix.src;
+
+const s=$('vixsvg');
+const draw=()=>{
+ const W=s.clientWidth,H=s.clientHeight;if(!W||!H)return;
+ const zones=[[10,13,'#9ad1ff','<13'],[13,17,'#7ee2a8','13–17'],[17,20,'#c8ef9a','17–20'],[20,25,'#ffd27a','20–25'],[25,42,'#ff8a80','>25']];
+ const lo=10,hi=42,L=W<520?40:48,R=22,T=14,B=W<520?42:30,ch=H-T-B;
+ const y=v=>T+ch-(Math.min(Math.max(v,lo),hi)-lo)/(hi-lo)*ch;
+ const n=D.vix.series.length,x=i=>L+i*(W-L-R)/(n-1);
+ let g='';
+ zones.forEach(z=>{g+=`<rect x="${L}" y="${y(z[1])}" width="${W-L-R}" height="${y(z[0])-y(z[1])}" fill="${z[2]}" opacity=".22"/>`;
+  g+=`<text font-family="IBM Plex Mono" x="${L-6}" y="${(y(z[0])+y(z[1]))/2+4}" text-anchor="end" font-size="11" fill="#AFC0F5">${z[3]}</text>`});
+ const pts=D.vix.series.map((p,i)=>`${x(i)},${y(p[1])}`).join(' ');
+ g+=`<polyline points="${pts}" fill="none" stroke="#7E9CFF" stroke-width="2.2" stroke-linejoin="round"/>`;
+ D.vix.series.forEach((p,i)=>{g+=`<circle cx="${x(i)}" cy="${y(p[1])}" r="${i===n-1?5:2.5}" fill="${i===n-1?'#FFFFFF':'#7E9CFF'}"><title>${esc(p[0])}: ${gr(p[1])}</title></circle>`;
+  if(W>=520||i%3===n%3-1||i===n-1)g+=`<text x="${x(i)}" y="${H-B+16}" text-anchor="middle" font-size="10.5" fill="#AFC0F5">${esc(p[0])}</text>`});
+ const lx=x(n-1),ly=y(D.vix.last);
+ g+=`<text x="${lx-8}" y="${ly-10}" text-anchor="end" font-size="20" font-weight="600" fill="#FFFFFF" font-family="IBM Plex Mono">${gr(D.vix.last)}</text>`;
+ const mx=D.vix.series.reduce((a,p,i)=>p[1]>a[1]?[i,p[1]]:a,[0,0]);
+ g+=`<text x="${x(mx[0])}" y="${y(mx[1])-8}" text-anchor="middle" font-size="11" fill="#ffb3ad">${gr(mx[1])}</text>`;
+ s.setAttribute('viewBox',`0 0 ${W} ${H}`);s.innerHTML=g;
+};
+const vixRO=new ResizeObserver(draw);vixRO.observe(s);
+
+$('cal-note').textContent=D.calendarNote;
+const imp={h:['hi','Υψηλή'],m:['','Μέτρια'],l:['','Χαμηλή']};
+$('cal').tBodies[0].innerHTML=D.calendar.map(day=>`<tr><td class="day" colspan="6">${esc(day.d)}</td></tr>`+day.items.map(it=>`<tr><td class="time">${esc(it[0])}</td><td>${esc(it[1])}</td><td class="n">${esc(it[2])}</td><td class="n">${esc(it[3])}</td><td><span class="tag ${imp[it[4]][0]}">${imp[it[4]][1]}</span></td><td class="src">${esc(it[5])}</td></tr>`).join('')).join('');
+
+$('scan-src').textContent=D.scannerSrc;
+$('scan').tBodies[0].innerHTML=D.scanner.map(r=>{const v=(r.p/r.ma200-1)*100;return `<tr><td>${esc(r.n)}<br><span class="src">${esc(r.r)}</span></td><td>${esc(r.t)}</td><td class="n">${gr(r.p)}</td><td class="n">${pct(r.d1)}</td><td class="n">${pct(r.d5)}</td><td class="n">${pct(r.m1)}</td><td class="n">${pct(v)} <span class="tag ${v>=0?'wk':''}">${v>=0?'πάνω':'κάτω'}</span></td></tr>`}).join('');
+
+const Y=D.yields;$('y-src').textContent=Y.src+'. Μεταβολή σε μονάδες βάσης.';$('y-from').textContent=Y.from;$('y-to').textContent=Y.to;
+$('ylds').tBodies[0].innerHTML=Y.rows.map(r=>{const bp=Math.round((r[2]-r[1])*100);return `<tr><td>${esc(r[0])}</td><td class="n">${gr(r[1])}%</td><td class="n"><b>${gr(r[2])}%</b></td><td class="n ${bp>0?'dn':bp<0?'up':''}">${bp>0?'+':''}${bp} μ.β.</td></tr>`}).join('');
+const t2=Y.rows.find(r=>r[0]==='2Y'),t10=Y.rows.find(r=>r[0]==='10Y');
+$('spread').textContent=`Καμπύλη 2s10s: ${Math.round((t10[2]-t2[2])*100)} μ.β. (θετική κλίση). Αποδόσεις που ανεβαίνουν = πίεση στον Nasdaq.`;
+
+$('fed-sub').textContent='Σημερινό εύρος: '+D.fed.range+'. '+D.fed.src+'.';
+$('fed').tBodies[0].innerHTML=D.fed.rows.map(r=>`<tr><td>${esc(r[0])}</td><td class="n">${esc(r[1])}</td><td class="n"><b>${esc(r[2])}</b></td></tr>`).join('');
+$('fed-note').textContent=D.fed.note;
+
+$('earn-src').textContent=D.earningsSrc;
+const capT=c=>c>=1000?'$'+gr(c/1000,2)+' τρισ.':'$'+gr(c,0)+' δισ.';
+const soon=new Set(D.earningsSoon||[]);
+$('earn').tBodies[0].innerHTML=D.earnings.map((e,i)=>`<tr${soon.has(e.t)?' class="soon"':''}><td class="n">${i+1}</td><td><b>${esc(e.n)}</b> <span class="src">${esc(e.t)}</span></td><td class="n">${capT(e.cap)}${e.capNote?`<br><span class="src">${esc(e.capNote)}</span>`:''}</td><td class="time">${esc(e.next)}${soon.has(e.t)?' <span class="tag hi">σύντομα</span>':''}</td><td>${esc(e.q)}</td><td class="n">$${gr(e.p)}</td><td class="n">${pct(e.d1)}</td><td class="n">${pct(e.d5)}</td></tr>`).join('');
+
+$('newslist').innerHTML=D.news.map(n=>`<li><b>${esc(n.h)}</b><br>${esc(n.b)}<br><small>Πηγή: ${/^https:\/\//.test(n.u)?`<a href="${esc(n.u)}">${esc(n.s)}</a>`:esc(n.s)}</small></li>`).join('');
+
+const items=['VIX κάτω από 25; (πάνω από 20 = μειωμένο ρίσκο)','Weekly και Daily στην ίδια κατεύθυνση;','ADX πάνω από 25 στο timeframe του setup;','Καθαρό pullback σε EMA 20/50 ή VWAP;','Έχω σημειώσει τις ώρες των ανακοινώσεων και δεν θα είμαι σε θέση εκείνη τη στιγμή;','Ξέρω πού είναι το stop πριν μπω; Ρίσκο ≤ 1%;','Είμαι σε καλή προσωπική κατάσταση (ύπνος, διάθεση, καμία βιασύνη);'];
+const key='desk-check-'+new Date().toISOString().slice(0,10);
+let saved={};try{saved=JSON.parse(localStorage.getItem(key)||'{}')}catch(e){}
+$('checklist').innerHTML=items.map((t,i)=>`<label><input type="checkbox" id="c${i}" ${saved[i]?'checked':''}><span>${esc(t)}</span></label>`).join('');
+$('checklist').addEventListener('change',e=>{const i=e.target.id.slice(1);saved[i]=e.target.checked;try{localStorage.setItem(key,JSON.stringify(saved))}catch(err){}});
+const secs=[...document.querySelectorAll('section.band')];
+if('IntersectionObserver' in window){
+ const revealIO=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){en.target.classList.add('in');revealIO.unobserve(en.target)}}),{threshold:.08});
+ secs.slice(1).forEach(s=>{s.classList.add('reveal');revealIO.observe(s)});
+ const navIO=new IntersectionObserver(es=>es.forEach(en=>{if(en.isIntersecting){document.querySelectorAll('.nav a').forEach(a=>a.classList.toggle('on',a.getAttribute('href')==='#'+en.target.id))}}),{rootMargin:'-40% 0px -55% 0px'});
+ secs.forEach(s=>navIO.observe(s));
+}
+$('reset').addEventListener('click',()=>{saved={};try{localStorage.removeItem(key)}catch(e){}document.querySelectorAll('#checklist input').forEach(c=>c.checked=false)});
+}
+</script>
+</body>
+</html>
