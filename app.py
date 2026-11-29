@@ -13,6 +13,8 @@ import plotly.graph_objects as go
 import streamlit as st
 import yfinance as yf
 
+import streamlit.components.v1 as components
+
 import tv_widgets as tv
 
 ATHENS = ZoneInfo("Europe/Athens")
@@ -201,6 +203,23 @@ h1,h2,h3{{color:{HEAD}}}
 [data-testid="stTabs"] button[aria-selected="true"] p{{color:{TAB}}}
 </style>
 """, unsafe_allow_html=True)
+
+# Όταν αλλάζει το θέμα από το μενού (⋮ → Light/Dark), ξαναφορτώνει η σελίδα
+# ώστε τα widgets του TradingView να πάρουν τα σωστά χρώματα.
+components.html(f"""<script>
+const want = "{THEME}";
+setInterval(() => {{
+  try {{
+    const app = window.parent.document.querySelector('.stApp');
+    if (!app) return;
+    const m = getComputedStyle(app).backgroundColor.match(/\\d+/g);
+    if (!m) return;
+    const lum = (0.299*m[0] + 0.587*m[1] + 0.114*m[2]);
+    const now = lum > 128 ? "light" : "dark";
+    if (now !== want) window.parent.location.reload();
+  }} catch (e) {{}}
+}}, 800);
+</script>""", height=0)
 
 tv.ticker_tape(THEME)
 tab_live, tab_chart, tab_scan = st.tabs(["Live αγορές", "Γράφημα", "Ζώνες & 200DMA"])
