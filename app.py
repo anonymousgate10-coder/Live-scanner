@@ -187,31 +187,39 @@ _HERO = Path(__file__).parent / "assets" / "hero.jpg"
 _hero_bg = ""
 if _HERO.exists():
     _hero_bg = "url(data:image/jpeg;base64," + base64.b64encode(_HERO.read_bytes()).decode() + ")"
+_MASK = Path(__file__).parent / "assets" / "hero_mask.png"
+_hero_mask = ""
+if _MASK.exists():
+    _hero_mask = "url(data:image/png;base64," + base64.b64encode(_MASK.read_bytes()).decode() + ")"
 st.markdown(f"""
-<div class="hero-banner" style="--hero:{_hero_bg or 'none'}">
+<div class="hero-banner" style="--hero:{_hero_bg or 'none'};--heromask:{_hero_mask or 'none'}">
   <div class="hero-img"></div>
+  <div class="hero-wave"></div>
   <div class="hero-shade"></div>
-  <div class="hero-glow"></div>
   <h1>Live Market Scanner</h1>
 </div>
 <style>
 .hero-banner{{position:relative;border-radius:18px;overflow:hidden;min-height:clamp(220px,34vw,360px);display:flex;align-items:flex-end;
   padding:clamp(20px,3vw,40px);margin:0 0 20px;border:1px solid rgba(65,105,225,.5);
   box-shadow:0 0 50px rgba(65,105,225,.28);background:#000614}}
-.hero-img{{position:absolute;inset:-4%;background-image:var(--hero);background-size:cover;background-position:center 42%;
-  animation:heroBoomerang 9s ease-in-out infinite alternate;will-change:transform}}
-@keyframes heroBoomerang{{
-  0%  {{transform:scale(1.00) translate3d(0,0,0)}}
-  100%{{transform:scale(1.12) translate3d(-3%,-2%,0)}}}}
-.hero-shade{{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,4,20,.90) 0%,rgba(0,8,40,.50) 50%,rgba(0,8,40,.05) 100%),
-  linear-gradient(0deg,rgba(0,4,20,.55) 0%,transparent 45%)}}
-.hero-glow{{position:absolute;inset:0;pointer-events:none;
-  background:radial-gradient(circle at 70% 35%,rgba(90,140,255,.35),transparent 40%);
-  mix-blend-mode:screen;animation:heroPulse 4.5s ease-in-out infinite alternate}}
-@keyframes heroPulse{{0%{{opacity:.25}}100%{{opacity:.9}}}}
+.hero-img,.hero-wave{{position:absolute;inset:0;background-size:cover;background-position:center 42%}}
+.hero-img{{background-image:var(--hero)}}
+/* Κύμα φωτός μόνο πάνω στις γραμμές και τα βέλη του γραφήματος: αριστερά → δεξιά και πίσω */
+.hero-wave{{
+  -webkit-mask-image:var(--heromask);mask-image:var(--heromask);
+  -webkit-mask-size:cover;mask-size:cover;-webkit-mask-position:center 42%;mask-position:center 42%;
+  -webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;
+  background-image:linear-gradient(100deg,rgba(80,140,255,.25) 0%,rgba(80,140,255,.25) 38%,
+    rgba(170,215,255,1) 46%,#ffffff 50%,rgba(170,215,255,1) 54%,rgba(80,140,255,.25) 62%,rgba(80,140,255,.25) 100%);
+  background-size:300% 100%;background-repeat:no-repeat;mix-blend-mode:screen;
+  filter:drop-shadow(0 0 6px rgba(120,180,255,.9));
+  animation:heroWave 3.2s ease-in-out infinite alternate}}
+@keyframes heroWave{{0%{{background-position:100% 0}}100%{{background-position:0% 0}}}}
+.hero-shade{{position:absolute;inset:0;pointer-events:none;background:linear-gradient(90deg,rgba(0,4,20,.85) 0%,rgba(0,8,40,.35) 45%,rgba(0,8,40,0) 70%),
+  linear-gradient(0deg,rgba(0,4,20,.55) 0%,transparent 40%)}}
 .hero-banner h1{{position:relative;color:#fff !important;margin:0;padding:0;font-size:clamp(30px,4.6vw,56px);font-weight:700;
   letter-spacing:-.01em;text-shadow:0 2px 22px rgba(65,105,225,.7)}}
-@media(prefers-reduced-motion:reduce){{.hero-img,.hero-glow{{animation:none}}}}
+@media(prefers-reduced-motion:reduce){{.hero-wave{{animation:none;background-position:50% 0}}}}
 </style>
 """, unsafe_allow_html=True)
 
