@@ -188,7 +188,6 @@ st.markdown("""
 [data-testid="stMetric"]{background:#060b1a;border:1px solid #1c2f6b;border-radius:12px;padding:12px 14px}
 [data-testid="stMetricValue"]{color:#ffffff}
 h1,h2,h3{color:#ffffff}
-h1 span,h2 span{border-bottom:3px solid #4169E1}
 [data-testid="stTabs"] button[aria-selected="true"] p{color:#7e9cff}
 </style>
 """, unsafe_allow_html=True)
