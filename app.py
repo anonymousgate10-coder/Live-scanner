@@ -188,16 +188,30 @@ _hero_bg = ""
 if _HERO.exists():
     _hero_bg = "url(data:image/jpeg;base64," + base64.b64encode(_HERO.read_bytes()).decode() + ")"
 st.markdown(f"""
-<div class="hero-banner" style="background-image:linear-gradient(90deg,rgba(0,4,20,.92) 0%,rgba(0,8,40,.55) 55%,rgba(0,8,40,.15) 100%),{_hero_bg}">
+<div class="hero-banner" style="--hero:{_hero_bg or 'none'}">
+  <div class="hero-img"></div>
+  <div class="hero-shade"></div>
+  <div class="hero-glow"></div>
   <h1>Live Market Scanner</h1>
 </div>
 <style>
-.hero-banner{{position:relative;border-radius:16px;overflow:hidden;min-height:190px;display:flex;align-items:flex-end;
-  padding:28px 32px;margin:0 0 18px;background-size:cover;background-position:center 40%;
-  border:1px solid rgba(65,105,225,.45);box-shadow:0 0 40px rgba(65,105,225,.25)}}
-.hero-banner h1{{color:#fff !important;margin:0;padding:0;font-size:clamp(28px,4vw,44px);font-weight:700;
-  letter-spacing:-.01em;text-shadow:0 2px 18px rgba(65,105,225,.6)}}
-@media(max-width:600px){{.hero-banner{{min-height:130px;padding:18px 20px}}}}
+.hero-banner{{position:relative;border-radius:18px;overflow:hidden;min-height:clamp(220px,34vw,360px);display:flex;align-items:flex-end;
+  padding:clamp(20px,3vw,40px);margin:0 0 20px;border:1px solid rgba(65,105,225,.5);
+  box-shadow:0 0 50px rgba(65,105,225,.28);background:#000614}}
+.hero-img{{position:absolute;inset:-4%;background-image:var(--hero);background-size:cover;background-position:center 42%;
+  animation:heroBoomerang 9s ease-in-out infinite alternate;will-change:transform}}
+@keyframes heroBoomerang{{
+  0%  {{transform:scale(1.00) translate3d(0,0,0)}}
+  100%{{transform:scale(1.12) translate3d(-3%,-2%,0)}}}}
+.hero-shade{{position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,4,20,.90) 0%,rgba(0,8,40,.50) 50%,rgba(0,8,40,.05) 100%),
+  linear-gradient(0deg,rgba(0,4,20,.55) 0%,transparent 45%)}}
+.hero-glow{{position:absolute;inset:0;pointer-events:none;
+  background:radial-gradient(circle at 70% 35%,rgba(90,140,255,.35),transparent 40%);
+  mix-blend-mode:screen;animation:heroPulse 4.5s ease-in-out infinite alternate}}
+@keyframes heroPulse{{0%{{opacity:.25}}100%{{opacity:.9}}}}
+.hero-banner h1{{position:relative;color:#fff !important;margin:0;padding:0;font-size:clamp(30px,4.6vw,56px);font-weight:700;
+  letter-spacing:-.01em;text-shadow:0 2px 22px rgba(65,105,225,.7)}}
+@media(prefers-reduced-motion:reduce){{.hero-img,.hero-glow{{animation:none}}}}
 </style>
 """, unsafe_allow_html=True)
 
