@@ -13,7 +13,9 @@ import streamlit as st
 import yfinance as yf
 
 API = "https://publicreporting.cftc.gov/resource/{ds}.json"
-WEEKS = 156  # 3 χρόνια για τον COT index
+WEEKS = 156
+ZOOM_CFG = {"scrollZoom": True, "displayModeBar": True, "displaylogo": False,
+            "modeBarButtonsToRemove": ["lasso2d", "select2d"], "locale": "el"}  # 3 χρόνια για τον COT index
 
 MARKETS = {
     "S&P 500 (E-mini)": {
@@ -95,10 +97,24 @@ def _cot_index(s: pd.Series) -> float:
 
 def _zone(idx: float) -> str:
     if idx >= 80:
-        return "κοντά στο πιο long 3 ετών"
+        return "υψηλό 3ετίας"
     if idx <= 20:
-        return "κοντά στο πιο short 3 ετών"
+        return "χαμηλό 3ετίας"
     return "ενδιάμεση ζώνη"
+
+
+def bias_snapshot() -> dict | None:
+    """Στοιχεία για τον παράγοντα COT του bias (leveraged funds στο E-mini S&P 500)."""
+    m = MARKETS["S&P 500 (E-mini)"]
+    df = fetch_cot(m["ds"], m["code"], tuple(c for g in m["groups"] for c in (g[1], g[2])))
+    if len(df) < 2:
+        return None
+    lev = df["lev_money_positions_long"] - df["lev_money_positions_short"]
+    am = df["asset_mgr_positions_long"] - df["asset_mgr_positions_short"]
+    return {"date": f"{df['date'].iloc[-1]:%d/%m}", "lev_net": int(lev.iloc[-1]),
+            "lev_chg": int(lev.iloc[-1] - lev.iloc[-2]), "lev_idx": round(_cot_index(lev)),
+            "am_net": int(am.iloc[-1]), "am_chg": int(am.iloc[-1] - am.iloc[-2]),
+            "src": "CFTC Traders in Financial Futures, E-mini S&P 500"}
 
 
 INFO = """
@@ -199,8 +215,20 @@ def render(theme: str = "dark") -> None:
                       title=dict(text="Net θέσεις ανά ομάδα (long − short) και τιμή", font=dict(size=16)),
                       legend=dict(orientation="h", y=-0.12), hovermode="x unified",
                       yaxis=dict(title="Net συμβόλαια", separatethousands=True),
-                      yaxis2=dict(overlaying="y", side="right", showgrid=False, title="Τιμή"))
-    st.plotly_chart(fig, use_container_width=True)
+                      yaxis2=dict(overlaying="y", side="right", showgrid=False, title="Τιμή"),
+                      xaxis=dict(
+                          rangeselector=dict(
+                              buttons=[dict(count=3, label="3M", step="month", stepmode="backward"),
+                                       dict(count=6, label="6M", step="month", stepmode="backward"),
+                                       dict(count=1, label="1Y", step="year", stepmode="backward"),
+                                       dict(count=2, label="2Y", step="year", stepmode="backward"),
+                                       dict(step="all", label="Όλα")],
+                              bgcolor=card, activecolor="#4169E1", bordercolor=line, borderwidth=1,
+                              font=dict(color=ink), x=0, y=1.02),
+                          rangeslider=dict(visible=True, thickness=0.08, bgcolor=card, bordercolor=line),
+                          type="date"))
+    fig.update_layout(height=560, margin=dict(l=10, r=10, t=80, b=10), legend=dict(orientation="h", y=-0.28))
+    st.plotly_chart(fig, use_container_width=True, config=ZOOM_CFG)
 
     # ---- Διάγραμμα 2: εβδομαδιαία αλλαγή κερδοσκόπων (26 εβδ.) ----
     ch = df[["date", spec]].copy()
@@ -226,7 +254,7 @@ def render(theme: str = "dark") -> None:
     fig3.update_layout(height=280, margin=dict(l=20, r=20, t=50, b=10), paper_bgcolor=bg, font=dict(color=ink))
 
     a, b = st.columns([3, 2])
-    a.plotly_chart(fig2, use_container_width=True)
+    a.plotly_chart(fig2, use_container_width=True, config=ZOOM_CFG)
     b.plotly_chart(fig3, use_container_width=True)
 
     # ---- Πίνακας τελευταίας εβδομάδας ----

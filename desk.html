@@ -123,7 +123,7 @@ __DESK_DATA__
 
 <section class="band" id="bias">
 <div class="wrap">
-<h2>Bias της αγοράς: 9 παράγοντες</h2>
+<h2>Bias της αγοράς: 10 παράγοντες</h2>
 <p class="sub">Κάθε παράγοντας παίρνει βαθμό από −2 έως +1 ή από −1 έως +1. Το σύνολο κανονικοποιείται από −100 (bearish) έως +100 (bullish). Υπολογίζεται αυτόματα με κάθε ενημέρωση.</p>
 <div class="biasgrid">
 <div class="biasbox">
@@ -247,7 +247,7 @@ let saved0='dark';try{saved0=localStorage.getItem('desk-theme')||'dark'}catch(e)
 setDesk('__DESK_THEME__');
 $('themebtn').addEventListener('click',()=>setDesk(root.getAttribute('data-desk')==='light'?'dark':'light'));
 
-/* ---------- Bias: 9 παράγοντες ---------- */
+/* ---------- Bias: 10 παράγοντες ---------- */
 const S=t=>D.scanner.find(r=>r.t===t)||{};
 const spy=S('SPY'),qqq=S('QQQ'),iwm=S('IWM');
 const trend=(r)=>{if(!r.p||!r.ma200)return [0,'—'];const a50=r.ma50?r.p>r.ma50:null,a200=r.p>r.ma200;
@@ -258,6 +258,10 @@ const vixLvl=vix<17?1:vix<20?0:vix<25?-1:-2;
 const vixChg=vprev?(vix/vprev-1)*100:0;
 const yr=D.yields.rows.find(r=>r[0]==='10Y'),ych=Math.round((yr[2]-yr[1])*100);
 const fn=D.fed.next||{hike:0,cut:0};
+const ct=D.cot||{};
+const cotS=ct.lev_chg==null?0:ct.lev_chg>=20000?1:ct.lev_chg<=-20000?-1:0;
+const kf=x=>(x>0?'+':x<0?'−':'')+gr(Math.abs(x)/1000,1)+'K';
+const cotTxt=ct.lev_net==null?'—':`Net ${kf(ct.lev_net)} · εβδ. ${kf(ct.lev_chg)} · index ${ct.lev_idx}/100${ct.lev_idx>=90?' (συνωστισμός long)':ct.lev_idx<=10?' (συνωστισμός short)':''} · ${esc(ct.date||'')}`;
 const fg=D.fg||{},fgv=fg.score;
 const fgS=fgv==null?0:fgv<=45?-1:fgv<55?0:fgv<=75?1:0;
 const fgR={'extreme fear':'Ακραίος φόβος','fear':'Φόβος','neutral':'Ουδέτερο','greed':'Απληστία','extreme greed':'Ακραία απληστία'};
@@ -271,6 +275,7 @@ const F=[
  ['Απόδοση 10ετούς (5 ημέρες)',ych<=-5?1:ych>=5?-1:0,`${gr(yr[2])}% (${ych>0?'+':''}${ych} μ.β.)`,1,'Άνοδος αποδόσεων πιέζει τις αποτιμήσεις, κυρίως στο tech'],
  ['Fed: τιμολόγηση επόμενης συνεδρίασης',fn.hike>=60?-1:fn.cut>=60?1:0,`Αύξηση ${gr(fn.hike,1)}% · μείωση ${gr(fn.cut,1)}% (${esc(fn.meeting||'')})`,1,'Αυστηροποίηση = αρνητικό για τις μετοχές'],
  ['CNN Fear & Greed',fgS,fgTxt,1,'≤45 (φόβος) −1 · 45–55 0 · 55–75 (απληστία) +1 · >75 0 (υπερβολική απληστία, κίνδυνος αντιστροφής)'],
+ ['COT: leveraged funds (S&P)',cotS,cotTxt,1,'Εβδομαδιαία αλλαγή net θέσης hedge funds: ≥ +20K +1 · ≤ −20K −1 · ενδιάμεσα 0. COT index ≥90 ή ≤10 = συνωστισμός'],
  ['Momentum 1 μήνα (SPY)',spy.m1>2?1:spy.m1<-2?-1:0,`${spy.m1>0?'+':''}${gr(spy.m1)}%`,1,'Πάνω από +2% θετικό, κάτω από −2% αρνητικό'],
 ];
 let tot=0,max=0;
