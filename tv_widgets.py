@@ -64,9 +64,11 @@ CHART_SYMBOLS = {
 
 def _widget(script: str, config: dict, height: int) -> None:
     cfg = json.dumps(config, ensure_ascii=False).replace("</", "<\\/")
+    inner = height - 6
     html = f"""
-<div class="tradingview-widget-container" style="height:100%;width:100%">
-  <div class="tradingview-widget-container__widget" style="height:100%;width:100%"></div>
+<style>html,body{{margin:0;padding:0;height:100%;overflow:hidden}}</style>
+<div class="tradingview-widget-container" style="height:{inner}px;width:100%">
+  <div class="tradingview-widget-container__widget" style="height:{inner}px;width:100%"></div>
   <script type="text/javascript"
     src="https://s3.tradingview.com/external-embedding/{script}" async>
   {cfg}
@@ -93,9 +95,9 @@ def market_overview(theme: str = "light", height: int = 560) -> None:
     }, height=height + 10)
 
 
-def advanced_chart(symbol: str, interval: str = "15", theme: str = "light", height: int = 560) -> None:
+def advanced_chart(symbol: str, interval: str = "15", theme: str = "light", height: int = 780) -> None:
     _widget("embed-widget-advanced-chart.js", {
-        "autosize": True, "symbol": symbol, "interval": interval, "timezone": "Europe/Athens",
+        "width": "100%", "height": height - 6, "symbol": symbol, "interval": interval, "timezone": "Europe/Athens",
         "theme": theme, "style": "1", "locale": "el_GR", "allow_symbol_change": True,
         "hide_side_toolbar": False, "calendar": False,
         "studies": ["STD;EMA", "STD;VWAP"], "support_host": "https://www.tradingview.com",
