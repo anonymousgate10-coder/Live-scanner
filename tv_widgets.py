@@ -89,16 +89,18 @@ def market_overview(theme: str = "light", height: int = 560) -> None:
         "tabs": MARKET_TABS, "colorTheme": theme, "dateRange": "1D", "showChart": True,
         "locale": "el_GR", "isTransparent": True, "showSymbolLogo": False,
         "showFloatingTooltip": True, "width": "100%", "height": height,
-        "plotLineColorGrowing": "rgba(17,112,63,1)", "plotLineColorFalling": "rgba(179,38,30,1)",
-        "belowLineFillColorGrowing": "rgba(17,112,63,0.12)",
-        "belowLineFillColorFalling": "rgba(179,38,30,0.12)",
+        "plotLineColorGrowing": "rgba(65,105,225,1)", "plotLineColorFalling": "rgba(239,83,80,1)",
+        "belowLineFillColorGrowing": "rgba(65,105,225,0.18)", "belowLineFillColorFalling": "rgba(239,83,80,0.15)",
+        "belowLineFillColorGrowingBottom": "rgba(65,105,225,0)", "belowLineFillColorFallingBottom": "rgba(239,83,80,0)",
+        "symbolActiveColor": "rgba(65,105,225,0.25)", "gridLineColor": "rgba(65,105,225,0.08)",
     }, height=height + 10)
 
 
 def advanced_chart(symbol: str, interval: str = "15", theme: str = "light", height: int = 780) -> None:
     _widget("embed-widget-advanced-chart.js", {
         "width": "100%", "height": height - 6, "symbol": symbol, "interval": interval, "timezone": "Europe/Athens",
-        "theme": theme, "style": "1", "locale": "el_GR", "allow_symbol_change": True,
+        "theme": theme, "style": "1", "locale": "el_GR",
+        "backgroundColor": "#000000", "gridColor": "rgba(65,105,225,0.10)", "allow_symbol_change": True,
         "hide_side_toolbar": False, "calendar": False,
         "studies": ["STD;EMA", "STD;VWAP"], "support_host": "https://www.tradingview.com",
     }, height=height)

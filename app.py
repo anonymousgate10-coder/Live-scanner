@@ -148,12 +148,14 @@ def vix_chart(series: pd.Series) -> go.Figure:
     fig = go.Figure()
     top = max(42, float(series.max()) + 2) if len(series) else 42
     for lo, hi, label, color, _ in VIX_ZONES:
-        fig.add_hrect(y0=max(lo, 9), y1=min(hi, top), fillcolor=color, opacity=0.22, line_width=0,
+        fig.add_hrect(y0=max(lo, 9), y1=min(hi, top), fillcolor=color, opacity=0.16, line_width=0,
                       annotation_text=label, annotation_position="left")
     fig.add_trace(go.Scatter(x=series.index, y=series.values, mode="lines",
-                             line=dict(width=2.4, color="#111"), name="VIX",
+                             line=dict(width=2.6, color=ROYAL), name="VIX",
                              hovertemplate="%{x|%d/%m %H:%M}<br>VIX %{y:.2f}<extra></extra>"))
     fig.update_layout(height=300, margin=dict(l=50, r=10, t=10, b=30), showlegend=False,
+                      template="plotly_dark", paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
+                      font=dict(color="#e8ecff"),
                       yaxis=dict(range=[9, top]), transition=dict(duration=500, easing="cubic-in-out"))
     return fig
 
@@ -177,9 +179,19 @@ st.title("Live Market Scanner")
 st.caption("Συνοδευτικό του Pre-Session Desk · ώρες Ελλάδας · ανάλυση/εκπαίδευση, όχι επενδυτική συμβουλή")
 
 with st.sidebar:
-    dark = st.toggle("Σκούρο θέμα", value=False)
     st.markdown("[Pre-Session Desk](https://claude.ai/artifact/6abitum4jGiQzbHDj2YdcG)")
-THEME = "dark" if dark else "light"
+THEME = "dark"
+ROYAL = "#4169E1"
+
+st.markdown("""
+<style>
+[data-testid="stMetric"]{background:#060b1a;border:1px solid #1c2f6b;border-radius:12px;padding:12px 14px}
+[data-testid="stMetricValue"]{color:#ffffff}
+h1,h2,h3{color:#ffffff}
+h1 span,h2 span{border-bottom:3px solid #4169E1}
+[data-testid="stTabs"] button[aria-selected="true"] p{color:#7e9cff}
+</style>
+""", unsafe_allow_html=True)
 
 tv.ticker_tape(THEME)
 tab_live, tab_chart, tab_scan = st.tabs(["Live αγορές", "Γράφημα", "Ζώνες & 200DMA"])
@@ -194,11 +206,9 @@ with tab_chart:
                       format_func=lambda x: {"1": "1 λεπτό", "5": "5 λεπτά", "15": "15 λεπτά", "60": "1 ώρα",
                                              "240": "4 ώρες", "D": "Ημέρα", "W": "Εβδομάδα"}[x])
     tv.advanced_chart(tv.CHART_SYMBOLS[sym], tf, THEME)
-    st.caption("Με EMA και VWAP. Μπορείς να αλλάξεις σύμβολο και indicators μέσα στο γράφημα.")
 
 
 with tab_scan:
-    st.caption("Ανανέωση κάθε 60\". Τιμές Yahoo Finance με καθυστέρηση έως ~15΄. Ομόλογα: U.S. Treasury μέσω FRED.")
     @st.fragment(run_every=REFRESH_SECONDS)
     def live():
         now = datetime.now(ATHENS)
@@ -209,7 +219,6 @@ with tab_scan:
             st.error(f"Δεν ήρθαν τιμές από το Yahoo Finance: {e}")
             return
 
-        st.markdown(f"**{market_status()}** · ενημέρωση {now:%H:%M:%S} ώρα Ελλάδας")
 
         # VIX
         vix_daily = close_series(hist, "^VIX")
