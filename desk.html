@@ -77,6 +77,7 @@ tr.soon td{background:var(--soon)}
 @media(max-width:600px){.kpis{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
 @media(prefers-reduced-motion:no-preference){.needle{transition:transform .9s cubic-bezier(.2,.8,.2,1)}}
 
+.act{color:var(--accentink);white-space:nowrap}
 tr.ev{cursor:pointer}
 tr.ev:hover td{background:color-mix(in srgb,var(--accent) 7%,transparent)}
 tr.ev td:nth-child(2)::after{content:" ▾";color:var(--accentink);font-size:12px}
@@ -362,7 +363,7 @@ function expHTML(x){
  (x.up||x.down?`<div class="ud"><div><b style="color:var(--accentink)">Αν βγει υψηλότερο / πιο σφιχτό</b>${esc(x.up||'—')}</div><div><b style="color:var(--accentink)">Αν βγει χαμηλότερο / πιο χαλαρό</b>${esc(x.down||'—')}</div></div>`:'')+
  (x.tip?`<h4>Για το session</h4><p>${esc(x.tip)}</p>`:'')+`</div>`;
 }
-$('cal').tBodies[0].innerHTML=D.calendar.map(day=>`<tr><td class="day" colspan="6">${esc(day.d)}</td></tr>`+day.items.map(it=>{const x=explain(it);return `<tr${x?` class="ev" tabindex="0" aria-expanded="false"`:''}><td class="time">${esc(it[0])}</td><td>${esc(it[1])}</td><td class="n">${esc(it[2])}</td><td class="n">${esc(it[3])}</td><td><span class="tag ${imp[it[4]][0]}">${imp[it[4]][1]}</span></td><td class="src">${esc(it[5])}</td></tr>`+(x?`<tr class="exp" hidden><td colspan="6">${expHTML(x)}</td></tr>`:'')}).join('')).join('');
+$('cal').tBodies[0].innerHTML=D.calendar.filter(day=>!day.iso||day.iso>=todayISO).map(day=>`<tr><td class="day" colspan="6">${esc(day.d)}</td></tr>`+day.items.map(it=>{const x=explain(it);return `<tr${x?` class="ev" tabindex="0" aria-expanded="false"`:''}><td class="time">${esc(it[0])}</td><td>${esc(it[1]).replace(/(Πραγματικό: [^·]+)/,'<b class="act">$1</b>')}</td><td class="n">${esc(it[2])}</td><td class="n">${esc(it[3])}</td><td><span class="tag ${imp[it[4]][0]}">${imp[it[4]][1]}</span></td><td class="src">${esc(it[5])}</td></tr>`+(x?`<tr class="exp" hidden><td colspan="6">${expHTML(x)}</td></tr>`:'')}).join('')).join('');
 $('cal').addEventListener('click',e=>{const tr=e.target.closest('tr.ev');if(!tr)return;const nx=tr.nextElementSibling;const open=nx.hidden;nx.hidden=!open;tr.classList.toggle('open',open);tr.setAttribute('aria-expanded',open)});
 $('cal').addEventListener('keydown',e=>{if((e.key==='Enter'||e.key===' ')&&e.target.matches('tr.ev')){e.preventDefault();e.target.click()}});
 
