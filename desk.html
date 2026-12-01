@@ -124,7 +124,7 @@ __DESK_DATA__
 
 <section class="band" id="bias">
 <div class="wrap">
-<h2>Bias της αγοράς: 10 παράγοντες</h2>
+<h2>Bias της αγοράς: 11 παράγοντες</h2>
 <p class="sub">Κάθε παράγοντας παίρνει βαθμό από −2 έως +1 ή από −1 έως +1. Το σύνολο κανονικοποιείται από −100 (bearish) έως +100 (bullish). Υπολογίζεται αυτόματα με κάθε ενημέρωση.</p>
 <div class="biasgrid">
 <div class="biasbox">
@@ -134,6 +134,7 @@ __DESK_DATA__
 <div class="meter"><i id="b-needle"></i></div>
 <div class="meterlbl"><span>Bearish −100</span><span>0</span><span>+100 Bullish</span></div>
 <div class="env" id="b-env"></div>
+<div class="env" id="b-ivx" style="background:var(--bg);border:1px solid var(--line);font-weight:500"></div>
 </div>
 <div class="scroll"><table class="stack" id="b-table"><thead><tr><th>Παράγοντας</th><th>Τιμή</th><th class="n">Βαθμός</th><th>Ερμηνεία</th></tr></thead><tbody></tbody></table></div>
 </div>
@@ -248,7 +249,7 @@ let saved0='dark';try{saved0=localStorage.getItem('desk-theme')||'dark'}catch(e)
 setDesk('__DESK_THEME__');
 $('themebtn').addEventListener('click',()=>setDesk(root.getAttribute('data-desk')==='light'?'dark':'light'));
 
-/* ---------- Bias: 10 παράγοντες ---------- */
+/* ---------- Bias: 11 παράγοντες ---------- */
 const S=t=>D.scanner.find(r=>r.t===t)||{};
 const spy=S('SPY'),qqq=S('QQQ'),iwm=S('IWM');
 const trend=(r)=>{if(!r.p||!r.ma200)return [0,'—'];const a50=r.ma50?r.p>r.ma50:null,a200=r.p>r.ma200;
@@ -267,11 +268,20 @@ const fg=D.fg||{},fgv=fg.score;
 const fgS=fgv==null?0:fgv<=45?-1:fgv<55?0:fgv<=75?1:0;
 const fgR={'extreme fear':'Ακραίος φόβος','fear':'Φόβος','neutral':'Ουδέτερο','greed':'Απληστία','extreme greed':'Ακραία απληστία'};
 const fgTxt=fgv==null?'—':`${Math.round(fgv)} · ${fgR[fg.rating]||esc(fg.rating||'')}${fg.prev_week!=null?` (πριν 1 εβδ.: ${Math.round(fg.prev_week)})`:''}`;
+const iv=D.ivr||{},ivv=iv.value;
+const ivS=ivv==null?0:ivv<=30?1:ivv<=60?0:-1;
+const ivTxt=ivv==null?'—':`${Math.round(ivv)}/100 · percentile ${Math.round(iv.pct)}%${iv.prev5!=null?` (πριν 5 ημ.: ${Math.round(iv.prev5)})`:''} · εύρος έτους ${gr(iv.lo)}–${gr(iv.hi)}`;
+let ivx='';
+if(ivv!=null){const hiR=ivv>=50,dir=iv.prev5!=null?(ivv<iv.prev5-5?' Το IV Rank πέφτει: η μεταβλητότητα υποχωρεί.':ivv>iv.prev5+5?' Το IV Rank ανεβαίνει: η μεταβλητότητα φουσκώνει.':''):'';
+ ivx='VIX × IV Rank: '+(vix>=25?'VIX πάνω από 25: εκτός αγοράς, ό,τι κι αν δείχνει το IV Rank.'
+ :vix>=20?(hiR?'VIX πάνω από 20 και ψηλά στο εύρος της χρονιάς: μόνο grade-A με μειωμένο ρίσκο.':'VIX πάνω από 20, αλλά στο κάτω μισό του εύρους της χρονιάς: προσοχή, χωρίς ακραίο φόβο.')
+ :(hiR?'Χαμηλό VIX, αλλά ψηλά για τα δεδομένα της χρονιάς: πρόσεχε αλλαγή κλίματος.':'Ήρεμη αγορά, απόλυτα και σε σχέση με τη χρονιά: καλό περιβάλλον για trend following.'))+dir}
 const F=[
  ['Τάση S&P 500 (SPY vs 50/200DMA)',...trend(spy),2,'Πάνω και από τους δύο = ανοδική δομή, κάτω και από τους δύο = καθοδική'],
  ['Τάση Nasdaq 100 (QQQ)',...trend(qqq),1,'Η ηγεσία του tech επιβεβαιώνει ή όχι την κίνηση του SPX'],
  ['Small caps (IWM): συμμετοχή',...trend(iwm),1,'Ευρεία συμμετοχή στηρίζει την τάση'],
  ['Επίπεδο VIX',vixLvl,`${gr(vix)} (ζώνη ${vix<13?'<13':vix<17?'13–17':vix<20?'17–20':vix<25?'20–25':'>25'})`,1,'<17 +1 · 17–20 0 · 20–25 −1 · >25 −2'],
+ ['IV Rank (VIX, 52 εβδομάδες)',ivS,ivTxt,1,'Πού βρίσκεται το VIX στο εύρος του έτους: ≤30 +1 (ήρεμα) · 30–60 0 · >60 −1 (αναταραχή). Percentile = % των ημερών του έτους με χαμηλότερο VIX'],
  ['Τάση VIX 5 ημερών',vixChg<-10?1:vixChg>10?-1:0,`${vixChg>0?'+':''}${gr(vixChg,1)}% (από ${gr(vprev)})`,1,'Πτώση πάνω από 10% = ο φόβος υποχωρεί'],
  ['Απόδοση 10ετούς (5 ημέρες)',ych<=-5?1:ych>=5?-1:0,`${gr(yr[2])}% (${ych>0?'+':''}${ych} μ.β.)`,1,'Άνοδος αποδόσεων πιέζει τις αποτιμήσεις, κυρίως στο tech'],
  ['Fed: τιμολόγηση επόμενης συνεδρίασης',fn.hike>=60?-1:fn.cut>=60?1:0,`Αύξηση ${gr(fn.hike,1)}% · μείωση ${gr(fn.cut,1)}% (${esc(fn.meeting||'')})`,1,'Αυστηροποίηση = αρνητικό για τις μετοχές'],
@@ -295,6 +305,7 @@ if(vix>=25){env='Περιβάλλον: εκτός αγοράς (VIX πάνω α�
 else if(vix>=20||hiToday.length){env=`Περιβάλλον: προσοχή · μόνο grade-A, μειωμένο ρίσκο${hiToday.length?` · ${hiToday.length} ανακοινώσεις υψηλής επίδρασης σήμερα`:''}`;envc='#D97706'}
 else {env='Περιβάλλον: κατάλληλο για trend following, εφόσον υπάρχει setup';envc='var(--grn)'}
 $('b-env').textContent=env+(hiWeek?` · ${hiWeek} γεγονότα υψηλής επίδρασης μέχρι το τέλος της εβδομάδας`:'');
+$('b-ivx').textContent=ivx;$('b-ivx').hidden=!ivx;
 $('b-env').style.background=`color-mix(in srgb, ${envc} 16%, transparent)`;$('b-env').style.color=envc;
 $('b-table').tBodies[0].innerHTML=F.map(f=>{const s=f[1]*f[3];return `<tr><td><b>${esc(f[0])}</b>${f[3]>1?' <span class="src">(×'+f[3]+')</span>':''}</td><td>${esc(f[2])}</td><td class="n"><span class="pill ${s>0?'p':s<0?'n':'z'}">${s>0?'+':''}${s}</span></td><td class="src">${esc(f[4])}</td></tr>`}).join('');
 
