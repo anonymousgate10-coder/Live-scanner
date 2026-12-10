@@ -1,8 +1,12 @@
-"""Καρτέλα COT: Commitments of Traders της CFTC για S&P 500 (E-mini) και χρυσό (COMEX).
+"""Καρτέλα COT: Commitments of Traders της CFTC για S&P 500 (ES, MES, ES+MES) και χρυσό (COMEX).
 
 Πηγή: CFTC Public Reporting Environment (publicreporting.cftc.gov), futures only.
-- S&P 500: Traders in Financial Futures (TFF), dataset gpe5-46if, κωδικός 13874A
+- S&P 500: Traders in Financial Futures (TFF), dataset gpe5-46if, και Legacy, dataset 6dca-aqww
+  κωδικοί 13874A (E-mini, $50 × δείκτης) και 13874U (Micro E-mini, $5 × δείκτης)
+  ES + MES = άθροισμα σε ES-ισοδύναμα (1 ES = 10 MES)
 - Χρυσός: Disaggregated, dataset 72hh-3qpy, κωδικός 088691
+Υπολογισμοί: net = long − short, εβδομαδιαία αλλαγή, net ως % του open interest,
+COT index = (net − min) / (max − min) × 100 σε 26/52/156 εβδομάδες, z-score 52 εβδομάδων.
 """
 from __future__ import annotations
 
@@ -45,13 +49,55 @@ MARKETS = {
     },
 }
 
+# ---- S&P 500: συμβόλαια και αναφορές ----
+SP_CONTRACTS = {
+    # επιλογή: [(κωδικός CFTC, συντελεστής σε ES-ισοδύναμα)], μονάδα
+    "ES (E-mini)": ([("13874A", 1.0)], "συμβόλαια E-mini ($50 × S&P 500)"),
+    "MES (Micro)": ([("13874U", 1.0)], "συμβόλαια Micro ($5 × S&P 500)"),
+    "ES + MES": ([("13874A", 1.0), ("13874U", 0.1)], "ES-ισοδύναμα (1 ES = 10 MES)"),
+}
+SP_REPORTS = {
+    "TFF": {
+        "ds": "gpe5-46if", "title": "Traders in Financial Futures",
+        "groups": [
+            ("Asset managers", "asset_mgr_positions_long", "asset_mgr_positions_short", "#4169E1",
+             "Συνταξιοδοτικά ταμεία, αμοιβαία, ασφαλιστικές. Μακροπρόθεσμο «έξυπνο» χρήμα, συνήθως net long."),
+            ("Leveraged funds", "lev_money_positions_long", "lev_money_positions_short", "#F59E0B",
+             "Hedge funds και CTAs. Οι πιο κερδοσκοπικοί, ακολουθούν τάσεις και κινούνται γρήγορα."),
+            ("Dealers", "dealer_positions_long_all", "dealer_positions_short_all", "#94A3B8",
+             "Τράπεζες και market makers. Κυρίως αντισταθμίζουν, συχνά στην αντίθετη πλευρά των πελατών τους."),
+            ("Other reportables", "other_rept_positions_long", "other_rept_positions_short", "#A78BFA",
+             "Λοιποί μεγάλοι traders, π.χ. εταιρικά treasuries και κεντρικές τράπεζες."),
+            ("Non-reportables", "nonrept_positions_long_all", "nonrept_positions_short_all", "#F472B6",
+             "Μικροί traders κάτω από το όριο αναφοράς της CFTC (κυρίως retail)."),
+        ],
+        "spec": "Leveraged funds", "inst": "Asset managers",
+    },
+    "Legacy": {
+        "ds": "6dca-aqww", "title": "Legacy",
+        "groups": [
+            ("Commercials", "comm_positions_long_all", "comm_positions_short_all", "#4169E1",
+             "Hedgers: τράπεζες, dealers, θεσμικοί που αντισταθμίζουν χαρτοφυλάκια. Κινούνται συνήθως αντίθετα από την τάση."),
+            ("Non-commercials", "noncomm_positions_long_all", "noncomm_positions_short_all", "#F59E0B",
+             "Μεγάλοι κερδοσκόποι (funds, CTAs). Η κλασική «κερδοσκοπική» θέση του COT."),
+            ("Non-reportables", "nonrept_positions_long_all", "nonrept_positions_short_all", "#F472B6",
+             "Μικροί traders κάτω από το όριο αναφοράς της CFTC (κυρίως retail)."),
+        ],
+        "spec": "Non-commercials", "inst": "Commercials",
+    },
+}
+SP_PRICE = "ES=F"
+FETCH_WEEKS = 312  # 6 χρόνια: δίνει 3 χρόνια ιστορικού για τον κυλιόμενο COT index 156 εβδομάδων
+SHOW_WEEKS = 156   # τα γραφήματα δείχνουν τα τελευταία 3 χρόνια
+LOOKBACKS = {"26 εβδομάδες": 26, "52 εβδομάδες": 52, "156 εβδομάδες (3 χρόνια)": 156}
+
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
-def fetch_cot(ds: str, code: str, cols: tuple[str, ...]) -> pd.DataFrame:
+def fetch_cot(ds: str, code: str, cols: tuple[str, ...], weeks: int = WEEKS) -> pd.DataFrame:
     params = {
         "cftc_contract_market_code": code,
         "$order": "report_date_as_yyyy_mm_dd DESC",
-        "$limit": WEEKS,
+        "$limit": weeks,
         "$select": ",".join(("report_date_as_yyyy_mm_dd", "open_interest_all") + cols),
     }
     r = requests.get(API.format(ds=ds), params=params, timeout=20)
@@ -155,17 +201,68 @@ def _fmt(x: float) -> str:
     return t.replace(".", ",")
 
 
-def _cot_index(s: pd.Series) -> float:
+def _cot_index(s: pd.Series, n: int | None = None) -> float:
+    s = s.dropna()
+    if n:
+        s = s.tail(n)
     lo, hi = s.min(), s.max()
     return float((s.iloc[-1] - lo) / (hi - lo) * 100) if hi > lo else 50.0
 
 
-def _zone(idx: float) -> str:
+def _rolling_index(s: pd.Series, n: int) -> pd.Series:
+    lo, hi = s.rolling(n, min_periods=n).min(), s.rolling(n, min_periods=n).max()
+    return ((s - lo) / (hi - lo).where(hi > lo) * 100).astype(float)
+
+
+def _zscore(s: pd.Series, n: int = 52) -> float:
+    w = s.dropna().tail(n)
+    sd = w.std()
+    return float((w.iloc[-1] - w.mean()) / sd) if sd and len(w) > 2 else 0.0
+
+
+def _period(n: int) -> str:
+    return {26: "εξαμήνου", 52: "έτους", 156: "3ετίας"}.get(n, f"{n} εβδ.")
+
+
+def _zone(idx: float, n: int = 156) -> str:
     if idx >= 80:
-        return "υψηλό 3ετίας"
+        return f"υψηλό {_period(n)}"
     if idx <= 20:
-        return "χαμηλό 3ετίας"
+        return f"χαμηλό {_period(n)}"
     return "ενδιάμεση ζώνη"
+
+
+def load_sp(report: str, contract: str, weeks: int = FETCH_WEEKS) -> pd.DataFrame:
+    """Θέσεις S&P 500 για μία αναφορά (TFF/Legacy) και ένα συμβόλαιο ή το άθροισμα ES + MES σε ES-ισοδύναμα."""
+    rep = SP_REPORTS[report]
+    cols = tuple(c for g in rep["groups"] for c in (g[1], g[2]))
+    parts = []
+    for code, k in SP_CONTRACTS[contract][0]:
+        d = fetch_cot(rep["ds"], code, cols, weeks)
+        if d.empty:
+            return d
+        d = d.set_index("date")[["open_interest_all", *cols]] * k
+        parts.append(d)
+    out = parts[0]
+    for p in parts[1:]:
+        out = out.add(p, fill_value=None).dropna()  # μόνο κοινές ημερομηνίες
+    return out.round().reset_index()
+
+
+def group_metrics(df: pd.DataFrame, groups: list, lookbacks=(26, 52, 156)) -> list[dict]:
+    """Γραμμή σύνοψης ανά ομάδα: long, short, net, αλλαγή, % OI, COT index, z-score."""
+    rows = []
+    oi = df["open_interest_all"]
+    for name, lc, sc, *_ in groups:
+        net = df[lc] - df[sc]
+        r = {"Ομάδα": name, "Long": int(df[lc].iloc[-1]), "Short": int(df[sc].iloc[-1]),
+             "Net": int(net.iloc[-1]), "Αλλαγή εβδ.": int(net.iloc[-1] - net.iloc[-2]),
+             "Net % OI": round(float(net.iloc[-1] / oi.iloc[-1] * 100), 1)}
+        for n in lookbacks:
+            r[f"Index {n}w"] = round(_cot_index(net, n))
+        r["z-score 52w"] = round(_zscore(net, 52), 2)
+        rows.append(r)
+    return rows
 
 
 def bias_snapshot() -> dict | None:
@@ -201,6 +298,24 @@ CARD_HELP = {
         "market": ["Συνεχής αύξηση των long = σταθερή ροή χρήματος που στηρίζει μακροπρόθεσμα τον δείκτη.",
                    "Μεγάλη μείωση = οι θεσμικοί γίνονται αμυντικοί, συχνά πριν ή κατά τη διάρκεια διορθώσεων.",
                    "Συνδύασέ το με τα leveraged funds: αν και οι δύο αγοράζουν, η εικόνα είναι πιο καθαρή."],
+    },
+    "Non-commercials": {
+        "what": "Τη θέση των μεγάλων κερδοσκόπων (funds, CTAs, traders) στην αναφορά Legacy. Είναι η κλασική «κερδοσκοπική» θέση που δείχνουν τα περισσότερα COT sites.",
+        "read": ["Θετικό = net long, αρνητικό = net short.",
+                 "Στο S&P η Legacy βάζει πολλούς θεσμικούς στους commercials, οπότε η κατηγορία είναι πιο «θολή» από τα leveraged funds του TFF.",
+                 "Η <b>αλλαγή της εβδομάδας</b> και ο COT index λένε περισσότερα από το απόλυτο νούμερο."],
+        "market": ["Αγορές μαζί με την άνοδο της τιμής = η τάση έχει στήριξη.",
+                   "Ακραία θέση (index πάνω από 90 ή κάτω από 10) = αυξημένος κίνδυνος αντιστροφής.",
+                   "Σύγκρινέ τα με τα leveraged funds του TFF: όταν δείχνουν το ίδιο, το σήμα είναι πιο καθαρό."],
+    },
+    "Commercials": {
+        "what": "Τη θέση των hedgers στην αναφορά Legacy: τράπεζες, dealers και θεσμικοί που αντισταθμίζουν κίνδυνο.",
+        "read": ["Κινούνται συνήθως αντίθετα από τους κερδοσκόπους: όταν οι non-commercials αγοράζουν, αυτοί πουλάνε.",
+                 "Δεν είναι κατευθυντικό στοίχημα. Ακραίες θέσεις τους όμως συχνά συμπίπτουν με σημεία καμπής.",
+                 "Μετράει η <b>τάση</b> των εβδομάδων, όχι μία αναφορά."],
+        "market": ["Commercials σε ακραία long ζώνη (index πάνω από 80) = συχνά περιοχή πυθμένα.",
+                   "Commercials σε ακραία short ζώνη = συχνά περιοχή κορυφής.",
+                   "Χρησιμοποίησέ το ως φίλτρο πλαισίου για το weekly, όχι ως σήμα εισόδου."],
     },
     "Managed money": {
         "what": "Τη θέση των hedge funds και CTAs στα futures του χρυσού (COMEX). Είναι οι κερδοσκόποι που οδηγούν τις μεγάλες κινήσεις του χρυσού.",
@@ -263,6 +378,16 @@ INFO = """
 <p>Το <b>Commitments of Traders</b> είναι εβδομαδιαία έκθεση της <b>CFTC</b>, της αμερικανικής ρυθμιστικής αρχής για τα futures.
 Δείχνει πόσα συμβόλαια long και short κρατάει κάθε κατηγορία συμμετεχόντων. Είναι η μόνη επίσημη ματιά στο
 <i>ποιος</i> είναι τοποθετημένος και <i>πώς</i>.</p>
+<h4>Legacy και TFF</h4>
+<ul>
+<li><b>Legacy</b>: η παλιά, κλασική μορφή. Χωρίζει τους traders σε <b>commercials</b> (hedgers), <b>non-commercials</b>
+(μεγάλοι κερδοσκόποι) και <b>non-reportables</b> (μικροί). Αυτή δείχνουν τα περισσότερα COT sites.</li>
+<li><b>TFF</b> (Traders in Financial Futures): πιο λεπτομερής, μόνο για χρηματοοικονομικά futures. Χωρίζει σε
+<b>dealers</b>, <b>asset managers</b>, <b>leveraged funds</b>, <b>other reportables</b> και <b>non-reportables</b>.
+Για το S&P είναι πιο καθαρή, γιατί ξεχωρίζει τα hedge funds από τους θεσμικούς.</li>
+<li><b>ES και MES</b>: το Micro (MES) είναι 1/10 του E-mini. Στο «ES + MES» οι θέσεις του MES διαιρούνται με το 10
+και προστίθενται στο ES, ώστε όλα να μετρώνται σε ES-ισοδύναμα.</li>
+</ul>
 <h4>Πότε βγαίνει</h4>
 <p>Οι θέσεις μετρώνται την <b>Τρίτη</b> και δημοσιεύονται την <b>Παρασκευή στις 22:30 ώρα Ελλάδας</b> (15:30 ET).
 Όταν μεσολαβεί αργία, βγαίνει αργότερα. Άρα τα στοιχεία έχουν πάντα 3 ημέρες καθυστέρηση.</p>
@@ -271,8 +396,10 @@ INFO = """
 <li><b>Net θέση</b> = long − short. Πάνω από το 0 η ομάδα είναι συνολικά αγοραστής, κάτω από το 0 πωλητής.</li>
 <li><b>Κερδοσκόποι</b> (Leveraged funds στο S&P, Managed money στον χρυσό): ακολουθούν την τάση. Όταν αυξάνουν
 τα long μαζί με την τιμή, η τάση έχει «καύσιμα».</li>
-<li><b>COT index</b> (0–100): πού βρίσκεται η σημερινή net θέση σε σχέση με τα τελευταία 3 χρόνια.
-Πάνω από 80 = πιο long (ή λιγότερο short) από σχεδόν κάθε άλλη εβδομάδα των 3 ετών, κάτω από 20 = το αντίθετο. Μετράει τη σχετική θέση, όχι αν η ομάδα είναι net long ή short.</li>
+<li><b>COT index</b> (0–100): πού βρίσκεται η σημερινή net θέση σε σχέση με την περίοδο που διαλέγεις (26, 52 ή 156 εβδομάδες).
+Πάνω από 80 = πιο long (ή λιγότερο short) από σχεδόν κάθε άλλη εβδομάδα της περιόδου, κάτω από 20 = το αντίθετο. Μετράει τη σχετική θέση, όχι αν η ομάδα είναι net long ή short.</li>
+<li><b>Net % OI</b>: η net θέση ως ποσοστό του open interest, για σύγκριση ανάμεσα σε συμβόλαια διαφορετικού μεγέθους.
+<b>z-score</b>: πόσες τυπικές αποκλίσεις απέχει η net θέση από τον μέσο όρο του έτους (πάνω από ±2 = ασυνήθιστο).</li>
 <li><b>Ακραίες θέσεις</b>: όταν όλοι είναι ήδη από τη μία πλευρά, μένουν λίγοι να αγοράσουν (ή να πουλήσουν).
 Αυξάνεται ο κίνδυνος απότομης αντιστροφής ή short squeeze.</li>
 </ul>
@@ -309,26 +436,43 @@ def render(theme: str = "dark") -> None:
     with st.expander("Τι είναι το COT report και πώς επηρεάζει την αγορά", expanded=False):
         st.markdown(INFO, unsafe_allow_html=True)
 
-    choice = st.radio("Αγορά", list(MARKETS), horizontal=True, label_visibility="collapsed")
-    m = MARKETS[choice]
-    cols = tuple(c for g in m["groups"] for c in (g[1], g[2]))
+    market = st.radio("Αγορά", ["S&P 500", "Χρυσός (COMEX)"], horizontal=True,
+                      label_visibility="collapsed", key="cot_market")
+    o1, o2, o3 = st.columns([1.2, 1, 1.2])
+    lb = LOOKBACKS[o3.selectbox("Περίοδος COT index", list(LOOKBACKS), index=2, key="cot_lb")]
+    sp = market == "S&P 500"
     try:
-        df = fetch_cot(m["ds"], m["code"], cols)
+        if sp:
+            contract = o1.radio("Συμβόλαιο", list(SP_CONTRACTS), index=0, horizontal=True, key="cot_contract")
+            report = o2.radio("Αναφορά CFTC", list(SP_REPORTS), index=0, horizontal=True, key="cot_report",
+                              help="TFF: dealers / asset managers / leveraged funds. Legacy: commercials / non-commercials.")
+            rep = SP_REPORTS[report]
+            m = {"groups": rep["groups"], "spec": rep["spec"], "inst": rep["inst"], "price": SP_PRICE,
+                 "unit": SP_CONTRACTS[contract][1], "label": f"{contract} · {rep['title']}"}
+            df = load_sp(report, contract)
+        else:
+            g = MARKETS[market]
+            m = {**g, "inst": None, "label": "Χρυσός COMEX · Disaggregated"}
+            df = fetch_cot(g["ds"], g["code"], tuple(c for x in g["groups"] for c in (x[1], x[2])), FETCH_WEEKS)
     except Exception as e:  # noqa: BLE001
         st.error(f"Δεν ήταν δυνατή η λήψη από την CFTC ({type(e).__name__}). Δοκίμασε ξανά σε λίγο.")
         return
-    if df.empty:
+    if len(df) < 3:
         st.error("Η CFTC δεν επέστρεψε στοιχεία.")
         return
 
     for name, lc, sc, *_ in m["groups"]:
         df[name] = df[lc] - df[sc]
-    last, prev = df.iloc[-1], df.iloc[-2]
     spec = m["spec"]
+    roll = {g[0]: _rolling_index(df[g[0]], lb) for g in m["groups"]}
+    full = df
+    df = df.tail(SHOW_WEEKS).reset_index(drop=True)
+    last, prev = df.iloc[-1], df.iloc[-2]
 
     # ---- Κάρτες ----
     c = st.columns(4)
-    idx = _cot_index(df[spec])
+    idx = _cot_index(full[spec], lb)
+    win = full[spec].tail(lb)
     other = m["groups"][0][0] if m["groups"][0][0] != spec else m["groups"][1][0]
     d_spec, d_other = last[spec] - prev[spec], last[other] - prev[other]
     d_oi = last["open_interest_all"] - prev["open_interest_all"]
@@ -336,18 +480,62 @@ def render(theme: str = "dark") -> None:
     flow = lambda d: "πρόσθεσαν αγορές / έκλεισαν short" if d > 0 else "πούλησαν / άνοιξαν short"
     _card(c[0], spec, f"{spec}: net", _fmt(last[spec]), _fmt(d_spec) + " εβδ.",
           f"{_fmt(last[spec])} συμβόλαια ({side(last[spec])}). Την τελευταία εβδομάδα {flow(d_spec)}: {_fmt(d_spec)}.")
-    _card(c[1], "COT index", f"COT index ({spec})", f"{idx:.0f}/100", _zone(idx),
-          f"{idx:.0f}/100: {_zone(idx)}. Οι {spec} είναι {side(last[spec])} με {_fmt(last[spec])}, "
-          f"σε σχέση με εύρος {_fmt(df[spec].min())} έως {_fmt(df[spec].max())} στα 3 χρόνια.", delta_color="off")
+    _card(c[1], "COT index", f"COT index ({spec}, {lb}w)", f"{idx:.0f}/100", _zone(idx, lb),
+          f"{idx:.0f}/100: {_zone(idx, lb)}. Οι {spec} είναι {side(last[spec])} με {_fmt(last[spec])}, "
+          f"σε σχέση με εύρος {_fmt(win.min())} έως {_fmt(win.max())} στις τελευταίες {lb} εβδομάδες.",
+          delta_color="off")
     _card(c[2], other, f"{other}: net", _fmt(last[other]), _fmt(d_other) + " εβδ.",
           f"{_fmt(last[other])} συμβόλαια ({side(last[other])}), αλλαγή εβδομάδας {_fmt(d_other)}.")
     _card(c[3], "Open interest", "Open interest", _fmt(last['open_interest_all']).lstrip("+"), _fmt(d_oi) + " εβδ.",
           f"{_fmt(last['open_interest_all']).lstrip('+')} ανοιχτά συμβόλαια, "
           f"{'αυξήθηκαν' if d_oi > 0 else 'μειώθηκαν'} κατά {_fmt(abs(d_oi)).lstrip('+')} την τελευταία εβδομάδα.")
-    st.markdown(f"**Αναφορά:** Τρίτη {last['date']:%d/%m/%Y} · {m['unit']} · πηγή CFTC")
+    st.markdown(f"**Αναφορά:** Τρίτη {last['date']:%d/%m/%Y} · {m['label']} · {m['unit']} · πηγή CFTC")
 
     tpl = "plotly_dark" if dark else "plotly_white"
     bg = "rgba(0,0,0,0)"
+
+    # ---- Σύνοψη θέσεων (όλες οι ομάδες, και οι δύο αναφορές για το S&P) ----
+    st.markdown("### Σύνοψη θέσεων")
+    rows = []
+    if sp:
+        for rname, r in SP_REPORTS.items():
+            try:
+                d = full if rname == report else load_sp(rname, contract)
+            except Exception:  # noqa: BLE001
+                continue
+            if len(d) < 3:
+                continue
+            for x in group_metrics(d, r["groups"]):
+                rows.append({"Αναφορά": rname, **x})
+    else:
+        rows = [{"Αναφορά": "Disaggregated", **x} for x in group_metrics(full, m["groups"])]
+    if rows:
+        num = {k: st.column_config.NumberColumn(format="%d") for k in ("Long", "Short", "Net", "Αλλαγή εβδ.")}
+        num.update({k: st.column_config.ProgressColumn(k, min_value=0, max_value=100, format="%d")
+                    for k in ("Index 26w", "Index 52w", "Index 156w")})
+        num["Net % OI"] = st.column_config.NumberColumn(format="%.1f%%")
+        num["z-score 52w"] = st.column_config.NumberColumn(format="%+.2f")
+        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True, column_config=num)
+        st.caption("Index = COT index 0–100 στην αντίστοιχη περίοδο. Net % OI = net θέση ως ποσοστό του open interest. "
+                   "z-score 52w = απόσταση από τον μέσο όρο του έτους σε τυπικές αποκλίσεις."
+                   + (" Στο ES + MES όλα είναι σε ES-ισοδύναμα." if sp and contract == "ES + MES" else ""))
+
+    # ---- Κυλιόμενος COT index ----
+    figi = go.Figure()
+    show = [spec] + ([m["inst"]] if m.get("inst") and m["inst"] != spec else [])
+    colors = {g[0]: g[3] for g in m["groups"]}
+    for name in show:
+        s = roll[name].tail(SHOW_WEEKS).reset_index(drop=True)
+        figi.add_trace(go.Scatter(x=df["date"], y=s, name=name, mode="lines",
+                                  line=dict(width=2.4 if name == spec else 1.6, color=colors.get(name, "#4169E1")),
+                                  hovertemplate="%{x|%d/%m/%Y}<br>" + name + ": %{y:.0f}/100<extra></extra>"))
+    figi.add_hrect(y0=80, y1=100, fillcolor="rgba(74,222,128,.12)", line_width=0)
+    figi.add_hrect(y0=0, y1=20, fillcolor="rgba(248,113,113,.12)", line_width=0)
+    figi.update_layout(template=tpl, height=320, margin=dict(l=10, r=10, t=44, b=10),
+                       paper_bgcolor=bg, plot_bgcolor=bg, font=dict(color=ink), hovermode="x unified",
+                       title=dict(text=f"COT index στον χρόνο (κυλιόμενο παράθυρο {lb} εβδομάδων)", font=dict(size=16)),
+                       yaxis=dict(range=[0, 100], title="0–100"), legend=dict(orientation="h", y=-0.18))
+    st.plotly_chart(figi, use_container_width=True, config=ZOOM_CFG)
 
     # ---- Διάγραμμα 1: net θέσεις + τιμή ----
     fig = go.Figure()
@@ -397,7 +585,7 @@ def render(theme: str = "dark") -> None:
     # ---- Διάγραμμα 3: COT index gauge ----
     fig3 = go.Figure(go.Indicator(
         mode="gauge+number", value=idx, number=dict(suffix="/100", valueformat=".0f", font=dict(size=34, color=ink)),
-        title=dict(text=f"COT index {spec} (3 χρόνια)", font=dict(size=15, color=ink)),
+        title=dict(text=f"COT index {spec} ({lb} εβδομάδες)", font=dict(size=15, color=ink)),
         gauge=dict(axis=dict(range=[0, 100], tickcolor=ink), bar=dict(color="#4169E1", thickness=0.3),
                    bgcolor=bg, borderwidth=0,
                    steps=[dict(range=[0, 20], color="rgba(248,113,113,.35)"),
@@ -440,8 +628,8 @@ def _levels_section(df, m, spec, tpl, bg, ink, card, line, dark) -> None:
     close = wk["Close"]
 
     groups = [spec]
-    inst = "Asset managers" if "Asset managers" in df.columns else None
-    if inst and inst != spec:
+    inst = m.get("inst")
+    if inst and inst in df.columns and inst != spec:
         groups.append(inst)
     colors = {g[0]: g[3] for g in m["groups"]}
 
