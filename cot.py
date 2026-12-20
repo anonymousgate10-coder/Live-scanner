@@ -113,26 +113,25 @@ def fetch_cot(ds: str, code: str, cols: tuple[str, ...], weeks: int = WEEKS) -> 
 
 
 @st.cache_data(ttl=6 * 3600, show_spinner=False)
-def fetch_price(sym: str) -> pd.Series:
-    try:
-        px = yf.download(sym, period="3y", interval="1wk", progress=False, auto_adjust=False)
-        s = px["Close"]
-        if isinstance(s, pd.DataFrame):
-            s = s.iloc[:, 0]
-        return s.dropna()
-    except Exception:
-        return pd.Series(dtype=float)
+def _ohlc(sym: str, interval: str) -> pd.DataFrame:
+    px = yf.Ticker(sym).history(period="3y", interval=interval, auto_adjust=False, timeout=10)
+    px = px[["Open", "High", "Low", "Close"]].dropna()
+    if px.empty:
+        raise ValueError("κενή απάντηση")      # δεν μπαίνει στην cache, ώστε να ξαναδοκιμάσει
+    px.index = px.index.tz_localize(None).normalize()
+    return px
 
 
-@st.cache_data(ttl=6 * 3600, show_spinner=False)
 def fetch_ohlc(sym: str, interval: str = "1wk") -> pd.DataFrame:
     try:
-        px = yf.download(sym, period="3y", interval=interval, progress=False, auto_adjust=False)
-        if isinstance(px.columns, pd.MultiIndex):
-            px.columns = px.columns.get_level_values(0)
-        return px[["Open", "High", "Low", "Close"]].dropna()
-    except Exception:
+        return _ohlc(sym, interval)
+    except Exception:  # noqa: BLE001
         return pd.DataFrame()
+
+
+def fetch_price(sym: str) -> pd.Series:
+    px = fetch_ohlc(sym)
+    return px["Close"] if len(px) else pd.Series(dtype=float)
 
 
 def cost_basis(net: pd.Series, price: pd.Series) -> pd.Series:
@@ -379,7 +378,7 @@ def _help_html(key: str, now: str) -> str:
 
 def _card(col, key: str, label: str, value: str, delta: str, now: str, delta_color: str = "normal") -> None:
     col.metric(label, value, delta, delta_color=delta_color)
-    with col.popover("Τι σημαίνει;", use_container_width=True):
+    with col.popover("Τι σημαίνει;", width="stretch"):
         st.markdown(_help_html(key, now), unsafe_allow_html=True)
 
 
@@ -427,6 +426,9 @@ INFO = """
 """
 
 
+VIEWS = ("Θέσεις και τιμή", "COT index στον χρόνο", "Αλλαγή ανά εβδομάδα", "Επίπεδα στην τιμή", "Πίνακας")
+
+
 def render(theme: str = "dark") -> None:
     dark = theme == "dark"
     ink = "#E8ECFF" if dark else "#0B1F5C"
@@ -443,10 +445,7 @@ def render(theme: str = "dark") -> None:
 .cot-help h4:first-child{{margin-top:0}} .cot-help p{{margin:0 0 4px}} .cot-help ul{{margin:0 0 4px;padding-left:18px}}
 </style>""", unsafe_allow_html=True)
 
-    st.subheader("COT report: θέσεις των traders")
-    with st.expander("Τι είναι το COT report και πώς επηρεάζει την αγορά", expanded=False):
-        st.markdown(INFO, unsafe_allow_html=True)
-
+    summary = st.empty()
     market = st.radio("Αγορά", ["S&P 500", "Χρυσός (COMEX)"], horizontal=True,
                       label_visibility="collapsed", key="cot_market")
     o1, o2, o3 = st.columns([1.2, 1, 1.2])
@@ -478,7 +477,7 @@ def render(theme: str = "dark") -> None:
     roll = {g[0]: _rolling_index(df[g[0]], lb) for g in m["groups"]}
     full = df
     df = df.tail(SHOW_WEEKS).reset_index(drop=True)
-    last, prev = df.iloc[-1], df.iloc[-2]
+    last, prev = df.iloc[-1], df.iloc[week_ago(df["date"])]
 
     # ---- Κάρτες ----
     c = st.columns(4)
@@ -500,15 +499,23 @@ def render(theme: str = "dark") -> None:
     _card(c[3], "Open interest", "Open interest", _fmt(last['open_interest_all']).lstrip("+"), _fmt(d_oi) + " εβδ.",
           f"{_fmt(last['open_interest_all']).lstrip('+')} ανοιχτά συμβόλαια, "
           f"{'αυξήθηκαν' if d_oi > 0 else 'μειώθηκαν'} κατά {_fmt(abs(d_oi)).lstrip('+')} την τελευταία εβδομάδα.")
-    st.markdown(f"**Αναφορά:** Τρίτη {last['date']:%d/%m/%Y} · {m['label']} · {m['unit']} · πηγή CFTC")
+    days = ("Δευτέρα", "Τρίτη", "Τετάρτη", "Πέμπτη", "Παρασκευή", "Σάββατο", "Κυριακή")
+    st.caption(f"Θέσεις {days[last['date'].weekday()]} {last['date']:%d/%m/%Y}, σύγκριση με {prev['date']:%d/%m} · {m['label']} · {m['unit']} · πηγή CFTC")
+    crowd = (" Είναι σχεδόν όσο πιο long ήταν στην περίοδο: αυξημένος κίνδυνος απότομης αντιστροφής." if idx >= 90 else
+             " Είναι σχεδόν όσο πιο short ήταν στην περίοδο: αυξημένος κίνδυνος short squeeze." if idx <= 10 else "")
+    act = ("αγόρασαν ή έκλεισαν short" if d_spec > 0 else "πούλησαν ή άνοιξαν short")
+    summary.html(f'<div class="w"><p><b>Με μια ματιά:</b> οι {spec} είναι συνολικά {"αγοραστές" if last[spec] > 0 else "πωλητές"} '
+                 f'({_fmt(last[spec])} συμβόλαια). Από τις {prev["date"]:%d/%m} {act} ({_fmt(d_spec)}).{crowd}</p></div>')
 
     tpl = "plotly_dark" if dark else "plotly_white"
     bg = "rgba(0,0,0,0)"
 
     # ---- Σύνοψη θέσεων (όλες οι ομάδες, και οι δύο αναφορές για το S&P) ----
-    st.markdown("### Σύνοψη θέσεων")
+    view = st.segmented_control("Προβολή", VIEWS, default=VIEWS[0], key="cot_view", label_visibility="collapsed") or VIEWS[0]
     rows = []
-    if sp:
+    if view != "Πίνακας":
+        pass
+    elif sp:
         for rname, r in SP_REPORTS.items():
             try:
                 d = full if rname == report else load_sp(rname, contract)
@@ -526,10 +533,12 @@ def render(theme: str = "dark") -> None:
                     for k in ("Index 26w", "Index 52w", "Index 156w")})
         num["Net % OI"] = st.column_config.NumberColumn(format="%.1f%%")
         num["z-score 52w"] = st.column_config.NumberColumn(format="%+.2f")
-        st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True, column_config=num)
+        st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch", column_config=num)
         st.caption("Index = COT index 0–100 στην αντίστοιχη περίοδο. Net % OI = net θέση ως ποσοστό του open interest. "
                    "z-score 52w = απόσταση από τον μέσο όρο του έτους σε τυπικές αποκλίσεις."
                    + (" Στο ES + MES όλα είναι σε ES-ισοδύναμα." if sp and contract == "ES + MES" else ""))
+
+        st.html('<div class="w gl">' + "".join(f'<div><b>{g[0]}</b><p>{g[4]}</p></div>' for g in m["groups"]) + "</div>")
 
     # ---- Κυλιόμενος COT index ----
     figi = go.Figure()
@@ -546,7 +555,8 @@ def render(theme: str = "dark") -> None:
                        paper_bgcolor=bg, plot_bgcolor=bg, font=dict(color=ink), hovermode="x unified",
                        title=dict(text=f"COT index στον χρόνο (κυλιόμενο παράθυρο {lb} εβδομάδων)", font=dict(size=16)),
                        yaxis=dict(range=[0, 100], title="0–100"), legend=dict(orientation="h", y=-0.18))
-    st.plotly_chart(figi, use_container_width=True, config=ZOOM_CFG)
+    if view == "COT index στον χρόνο":
+        st.plotly_chart(figi, width="stretch", config=ZOOM_CFG)
 
     # ---- Διάγραμμα 1: net θέσεις + τιμή ----
     fig = go.Figure()
@@ -579,7 +589,8 @@ def render(theme: str = "dark") -> None:
                           rangeslider=dict(visible=True, thickness=0.08, bgcolor=card, bordercolor=line),
                           type="date"))
     fig.update_layout(height=560, margin=dict(l=10, r=10, t=80, b=10), legend=dict(orientation="h", y=-0.28))
-    st.plotly_chart(fig, use_container_width=True, config=ZOOM_CFG)
+    if view == "Θέσεις και τιμή":
+        st.plotly_chart(fig, width="stretch", config=ZOOM_CFG)
 
     # ---- Διάγραμμα 2: εβδομαδιαία αλλαγή κερδοσκόπων (26 εβδ.) ----
     ch = df[["date", spec]].copy()
@@ -590,39 +601,21 @@ def render(theme: str = "dark") -> None:
                             hovertemplate="%{x|%d/%m/%Y}<br>Αλλαγή %{y:+,.0f}<extra></extra>"))
     fig2.update_layout(template=tpl, height=280, margin=dict(l=10, r=10, t=40, b=10),
                        paper_bgcolor=bg, plot_bgcolor=bg, font=dict(color=ink),
-                       title=dict(text=f"{spec}: εβδομαδιαία αλλαγή net θέσης (6 μήνες)", font=dict(size=16)),
+                       title=dict(text=f"{spec}: αλλαγή net θέσης από την προηγούμενη αναφορά (6 μήνες)", font=dict(size=16)),
                        yaxis=dict(separatethousands=True), showlegend=False)
 
-    # ---- Διάγραμμα 3: COT index gauge ----
-    fig3 = go.Figure(go.Indicator(
-        mode="gauge+number", value=idx, number=dict(suffix="/100", valueformat=".0f", font=dict(size=34, color=ink)),
-        title=dict(text=f"COT index {spec} ({lb} εβδομάδες)", font=dict(size=15, color=ink)),
-        gauge=dict(axis=dict(range=[0, 100], tickcolor=ink), bar=dict(color="#4169E1", thickness=0.3),
-                   bgcolor=bg, borderwidth=0,
-                   steps=[dict(range=[0, 20], color="rgba(248,113,113,.35)"),
-                          dict(range=[20, 80], color="rgba(148,163,184,.18)"),
-                          dict(range=[80, 100], color="rgba(74,222,128,.35)")])))
-    fig3.update_layout(height=280, margin=dict(l=20, r=20, t=50, b=10), paper_bgcolor=bg, font=dict(color=ink))
-
-    a, b = st.columns([3, 2])
-    a.plotly_chart(fig2, use_container_width=True, config=ZOOM_CFG)
-    b.plotly_chart(fig3, use_container_width=True)
+    if view == "Αλλαγή ανά εβδομάδα":
+        st.plotly_chart(fig2, width="stretch", config=ZOOM_CFG)
 
     # ---- Επίπεδα COT πάνω στην τιμή ----
-    _levels_section(df, m, spec, tpl, bg, ink, card, line, dark)
+    if view == "Επίπεδα στην τιμή":
+        _levels_section(df, m, spec, tpl, bg, ink, card, line, dark)
 
-    # ---- Πίνακας τελευταίας εβδομάδας ----
-    rows = []
-    for name, lc, sc, _, desc in m["groups"]:
-        rows.append({"Ομάδα": name, "Long": int(last[lc]), "Short": int(last[sc]), "Net": int(last[name]),
-                     "Αλλαγή net (εβδ.)": int(last[name] - prev[name]), "Ποιοι είναι": desc})
-    st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True,
-                 column_config={k: st.column_config.NumberColumn(format="%d")
-                                for k in ("Long", "Short", "Net", "Αλλαγή net (εβδ.)")})
+    with st.expander("Τι είναι το COT report και πώς επηρεάζει την αγορά"):
+        st.markdown(INFO, unsafe_allow_html=True)
 
 
 def _levels_section(df, m, spec, tpl, bg, ink, card, line, dark) -> None:
-    st.markdown("### Επίπεδα από το COT πάνω στην τιμή")
     tf = st.radio("Κεριά", ["Ημερήσια", "Εβδομαδιαία"], horizontal=True, key="cot_tf")
     weekly = fetch_ohlc(m["price"], "1wk")
     ohlc = weekly if tf == "Εβδομαδιαία" else fetch_ohlc(m["price"], "1d")
@@ -705,8 +698,8 @@ def _levels_section(df, m, spec, tpl, bg, ink, card, line, dark) -> None:
         ys = [win["Low"].min(), win["High"].max()] + [v for _, v, _ in levels]
         pad = (max(ys) - min(ys)) * 0.06
         fig.update_yaxes(range=[min(ys) - pad, max(ys) + pad])
-    st.plotly_chart(fig, use_container_width=True, config=ZOOM_CFG)
-    with st.popover("Τι σημαίνει αυτό το γράφημα;", use_container_width=True):
+    st.plotly_chart(fig, width="stretch", config=ZOOM_CFG)
+    with st.popover("Τι σημαίνει αυτό το γράφημα;", width="stretch"):
         st.markdown(LEVELS_HELP, unsafe_allow_html=True)
 
     # πίνακας επιπέδων
@@ -725,4 +718,4 @@ def _levels_section(df, m, spec, tpl, bg, ink, card, line, dark) -> None:
         rows.append({"Επίπεδο": f"Τελευταία ακραία εβδομάδα {d:%d/%m/%Y} (index {idx[i]:.0f})",
                      "Τιμή": f"{wk['Low'][i]:,.0f} – {wk['High'][i]:,.0f}",
                      "Απόσταση από τιμή": f"{(last_px / close[i] - 1) * 100:+.1f}%"})
-    st.dataframe(pd.DataFrame(rows).astype(str), hide_index=True, use_container_width=True)
+    st.dataframe(pd.DataFrame(rows).astype(str), hide_index=True, width="stretch")

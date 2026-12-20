@@ -13,6 +13,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import re
 import threading
 import time
@@ -191,15 +192,15 @@ def forex_factory() -> list:
 
 # ---------- Το JSON ----------
 @st.cache_data(show_spinner=False)
-def _read(mtime: float) -> dict:
-    d = json.loads((HERE / "desk_data.json").read_text(encoding="utf-8"))
+def _read(path: Path, mtime: float) -> dict:
+    d = json.loads(path.read_text(encoding="utf-8"))
     return d if isinstance(d, dict) else {}
 
 
 def load_desk() -> dict:
-    path = HERE / "desk_data.json"
+    path = Path(os.environ.get("DESK_DATA") or HERE / "desk_data.json")     # DESK_DATA: άλλο αρχείο, μόνο για δοκιμές
     try:
-        return _read(path.stat().st_mtime)
+        return _read(path, path.stat().st_mtime)
     except (OSError, ValueError):
         return {}
 
