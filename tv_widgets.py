@@ -5,14 +5,15 @@
 """
 import json
 
-import streamlit.components.v1 as components
+import ui
 
 # Σύμβολα που δίνονται στα δημόσια widgets (CFD/δείκτες, όχι CME futures που απαιτούν άδεια).
+# Το VIX (CFD) λείπει επίτηδες: ακολουθεί τα futures του VIX και δείχνει άλλο νούμερο από το VIX
+# (π.χ. 19,18 όταν το VIX είχε κλείσει 17,39), άρα και άλλη ζώνη από το φανάρι.
 TICKER_TAPE = [
     {"proName": "FOREXCOM:SPXUSD", "title": "S&P 500"},
     {"proName": "FOREXCOM:NSXUSD", "title": "Nasdaq 100"},
     {"proName": "FOREXCOM:DJI", "title": "Dow Jones"},
-    {"proName": "PEPPERSTONE:VIX", "title": "VIX (CFD)"},
     {"proName": "CAPITALCOM:DXY", "title": "DXY"},
     {"proName": "INDEX:DEU40", "title": "DAX"},
     {"proName": "PEPPERSTONE:EUSTX50", "title": "Euro Stoxx 50"},
@@ -30,7 +31,6 @@ MARKET_TABS = [
         {"s": "FOREXCOM:NSXUSD", "d": "Nasdaq 100"},
         {"s": "FOREXCOM:DJI", "d": "Dow Jones"},
         {"s": "PEPPERSTONE:US2000", "d": "Russell 2000"},
-        {"s": "PEPPERSTONE:VIX", "d": "VIX (CFD)"},
     ]},
     {"title": "Ευρώπη", "symbols": [
         {"s": "PEPPERSTONE:EUSTX50", "d": "Euro Stoxx 50"},
@@ -80,14 +80,14 @@ def _widget(script: str, config: dict, height: int) -> None:
   {cfg}
   </script>
 </div>"""
-    components.html(html, height=height)
+    ui.embed(html, height)
 
 
 def ticker_tape(theme: str = "light") -> None:
     _widget("embed-widget-ticker-tape.js", {
         "symbols": TICKER_TAPE, "showSymbolLogo": False, "isTransparent": True,
-        "displayMode": "adaptive", "colorTheme": theme, "locale": "el_GR",
-    }, height=78)
+        "displayMode": "regular", "colorTheme": theme, "locale": "el_GR",
+    }, height=76)
 
 
 def market_overview(theme: str = "light", height: int = 560) -> None:
