@@ -378,7 +378,7 @@ def _help_html(key: str, now: str) -> str:
 
 def _card(col, key: str, label: str, value: str, delta: str, now: str, delta_color: str = "normal") -> None:
     col.metric(label, value, delta, delta_color=delta_color)
-    with col.popover("Τι σημαίνει;", width="stretch"):
+    with col.popover("Τι σημαίνει;"):
         st.markdown(_help_html(key, now), unsafe_allow_html=True)
 
 
@@ -699,7 +699,7 @@ def _levels_section(df, m, spec, tpl, bg, ink, card, line, dark) -> None:
         pad = (max(ys) - min(ys)) * 0.06
         fig.update_yaxes(range=[min(ys) - pad, max(ys) + pad])
     st.plotly_chart(fig, width="stretch", config=ZOOM_CFG)
-    with st.popover("Τι σημαίνει αυτό το γράφημα;", width="stretch"):
+    with st.popover("Τι σημαίνει αυτό το γράφημα;"):
         st.markdown(LEVELS_HELP, unsafe_allow_html=True)
 
     # πίνακας επιπέδων

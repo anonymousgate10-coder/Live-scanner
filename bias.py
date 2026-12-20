@@ -197,3 +197,14 @@ def vix_ivr_reading(vix: float | None, ivr: dict | None) -> str:
         elif v > prev + 5:
             text += " Το IV Rank ανεβαίνει: η μεταβλητότητα φουσκώνει."
     return text
+
+
+if __name__ == "__main__":
+    # python bias.py [desk_data.json]: το bias όπως το βγάζει το app από το JSON, χωρίς τις επίσημες πηγές.
+    import json
+    import sys
+
+    b = compute(json.load(open(sys.argv[1] if len(sys.argv) > 1 else "desk_data.json", encoding="utf-8")))
+    print(f"Bias {b.score:+d} ({b.label}), {b.total}/{b.maximum}")
+    for f in b.factors:
+        print(f"  {f.points:+d}  {f.name}: {f.value}{'  [λείπει]' if f.missing else ''}")
