@@ -14,6 +14,7 @@ import csv
 import io
 import json
 import re
+import threading
 import time
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -314,7 +315,6 @@ def calendar(desk: dict) -> list[events.Event]:
 
 
 # ---------- Live τιμές ----------
-# threads=False: οι παράλληλες κλήσεις του yfinance μετρήθηκαν 8 δευτ. για 5 σύμβολα, οι σειριακές 0,8.
 @dataclass(frozen=True)
 class Quote:
     price: float
@@ -336,29 +336,60 @@ class Quote:
         return f"Κλείσιμο {day_text(self.at)}"
 
 
-@st.cache_data(ttl=900, show_spinner=False)
-def _daily(tickers: tuple[str, ...]) -> pd.DataFrame:
-    df = yf.download(list(tickers), period="1y", interval="1d", auto_adjust=False, progress=False, group_by="ticker", threads=False)
-    if df is None or df.dropna(how="all").empty:
-        raise ValueError("κενή απάντηση")
-    return df
+class Prices:
+    """Αποθήκη τιμών Yahoo που γεμίζει στο παρασκήνιο, ένα σύμβολο κάθε φορά.
+
+    Το Yahoo είναι ανεπίσημη πηγή: άλλοτε απαντά σε 0,1 δευτ., άλλοτε κολλάει ή δεν δίνει κάποιο σύμβολο.
+    Γι' αυτό η σελίδα περιμένει ως λίγα δευτερόλεπτα και μετά δείχνει ό,τι υπάρχει. Αν μια λήψη αποτύχει,
+    μένει η τελευταία καλή σειρά, που κουβαλάει τη δική της ώρα, άρα δεν εμφανίζεται ποτέ ως live."""
+    KINDS = {"1d": ("1y", 900), "5m": ("2d", REFRESH - 5)}     # διάστημα: (περίοδος, κάθε πόσα δευτ. ανανεώνεται)
+
+    def __init__(self) -> None:
+        self.series: dict[tuple[str, str], pd.Series] = {}
+        self.tried: dict[tuple[str, str], float] = {}
+        self.failed: dict[str, float] = {}                       # σύμβολο: πότε απέτυχε τελευταία φορά
+        self.busy: set[tuple[str, str]] = set()
+        self.lock = threading.Lock()
+
+    def _due(self, ticker: str, kind: str) -> bool:
+        key = (ticker, kind)
+        return key not in self.busy and time.time() - self.tried.get(key, 0) > (
+            self.KINDS[kind][1] if key in self.series else REFRESH - 5)
+
+    def _work(self, jobs: list[tuple[str, str]]) -> None:
+        for key in jobs:
+            ticker, kind = key
+            try:
+                df = yf.Ticker(ticker).history(period=self.KINDS[kind][0], interval=kind, auto_adjust=False, timeout=6)
+                got = pd.to_numeric(df["Close"], errors="coerce").dropna()
+            except Exception:  # noqa: BLE001  (δίκτυο, όριο κλήσεων, αλλαγή στο Yahoo)
+                got = pd.Series(dtype=float)
+            with self.lock:
+                if len(got):
+                    self.series[key] = got
+                    self.failed.pop(ticker, None)
+                else:
+                    self.failed[ticker] = time.time()
+                self.tried[key] = time.time()
+                self.busy.discard(key)
+
+    def get(self, tickers: tuple[str, ...], wait: float = 5) -> dict[tuple[str, str], pd.Series]:
+        with self.lock:
+            jobs = [(t, k) for k in ("5m", "1d") for t in tickers if self._due(t, k)]
+            self.busy.update(jobs)
+        if jobs:
+            threading.Thread(target=self._work, args=(jobs,), daemon=True).start()
+        keys = {(t, k) for t in tickers for k in self.KINDS}
+        end = time.time() + wait
+        while self.busy & keys and time.time() < end:
+            time.sleep(0.05)
+        with self.lock:
+            return {k: self.series[k] for k in keys if k in self.series}
 
 
-@st.cache_data(ttl=REFRESH - 5, show_spinner=False)
-def _intraday(tickers: tuple[str, ...]) -> pd.DataFrame:
-    df = yf.download(list(tickers), period="2d", interval="5m", auto_adjust=False, progress=False, group_by="ticker", threads=False)
-    if df is None or df.dropna(how="all").empty:
-        raise ValueError("κενή απάντηση")
-    return df
-
-
-def _close(df: pd.DataFrame | None, ticker: str) -> pd.Series:
-    if df is None:
-        return pd.Series(dtype=float)
-    try:
-        return pd.to_numeric(df[ticker]["Close"], errors="coerce").dropna()
-    except KeyError:
-        return pd.Series(dtype=float)
+@st.cache_resource(show_spinner=False)
+def prices() -> Prices:
+    return Prices()
 
 
 def session_day(ticker: str, at: datetime) -> date:
@@ -393,13 +424,14 @@ def make_quote(ticker: str, daily: pd.Series, intra: pd.Series, now: datetime) -
     return Quote(price, at, live, back(1), back(5), back(21), mean(50, 49), mean(200, 149))
 
 
-def quotes(tickers: tuple[str, ...], now: datetime) -> dict[str, Quote]:
-    d = attempt(f"Yahoo, ημερήσιες ({len(tickers)} σύμβολα)", _daily, tickers)
-    i = attempt(f"Yahoo, live ({len(tickers)} σύμβολα)", _intraday, tickers)
-    out = {t: make_quote(t, _close(d, t), _close(i, t), now) for t in tickers}
+def quotes(tickers: tuple[str, ...], now: datetime, wait: float = 5) -> dict[str, Quote]:
+    got, none = prices().get(tickers, wait), pd.Series(dtype=float)
+    out = {t: make_quote(t, got.get((t, "1d"), none), got.get((t, "5m"), none), now) for t in tickers}
+    bad = [t for t in tickers if t in prices().failed]
+    _health()["Yahoo Finance (live τιμές)"] = {"ok": not bad, "t": time.time(), "why": "χωρίς απάντηση: " + ", ".join(bad) if bad else ""}
     return {t: q for t, q in out.items() if q}
 
 
-def vix_intraday(tickers: tuple[str, ...] = TODAY_TICKERS) -> pd.Series:
-    s = _close(attempt(f"Yahoo, live ({len(tickers)} σύμβολα)", _intraday, tickers), "^VIX")
+def vix_intraday() -> pd.Series:
+    s = prices().series.get(("^VIX", "5m"), pd.Series(dtype=float))
     return s.tz_convert(ATHENS) if len(s) else s
