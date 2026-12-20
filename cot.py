@@ -232,6 +232,14 @@ def _zone(idx: float, n: int = 156) -> str:
     return "ενδιάμεση ζώνη"
 
 
+def week_ago(dates: pd.Series) -> int:
+    """Θέση της αναφοράς που απέχει πιο κοντά στις 7 ημέρες από την τελευταία.
+    Η CFTC δημοσιεύει καμιά φορά δύο αναφορές με 2 ημέρες διαφορά (π.χ. 14/12 και 16/12/2026)·
+    η απλή προηγούμενη γραμμή δεν θα ήταν τότε εβδομαδιαία αλλαγή."""
+    gaps = (dates.iloc[-1] - dates.iloc[:-1]).dt.days
+    return int((gaps - 7).abs().to_numpy()[::-1].argmin() * -1 + len(gaps) - 1)
+
+
 def load_sp(report: str, contract: str, weeks: int = FETCH_WEEKS) -> pd.DataFrame:
     """Θέσεις S&P 500 για μία αναφορά (TFF/Legacy) και ένα συμβόλαιο ή το άθροισμα ES + MES σε ES-ισοδύναμα."""
     rep = SP_REPORTS[report]
@@ -253,10 +261,11 @@ def group_metrics(df: pd.DataFrame, groups: list, lookbacks=(26, 52, 156)) -> li
     """Γραμμή σύνοψης ανά ομάδα: long, short, net, αλλαγή, % OI, COT index, z-score."""
     rows = []
     oi = df["open_interest_all"]
+    prev = week_ago(df["date"])
     for name, lc, sc, *_ in groups:
         net = df[lc] - df[sc]
         r = {"Ομάδα": name, "Long": int(df[lc].iloc[-1]), "Short": int(df[sc].iloc[-1]),
-             "Net": int(net.iloc[-1]), "Αλλαγή εβδ.": int(net.iloc[-1] - net.iloc[-2]),
+             "Net": int(net.iloc[-1]), "Αλλαγή εβδ.": int(net.iloc[-1] - net.iloc[prev]),
              "Net % OI": round(float(net.iloc[-1] / oi.iloc[-1] * 100), 1)}
         for n in lookbacks:
             r[f"Index {n}w"] = round(_cot_index(net, n))
@@ -273,9 +282,11 @@ def bias_snapshot() -> dict | None:
         return None
     lev = df["lev_money_positions_long"] - df["lev_money_positions_short"]
     am = df["asset_mgr_positions_long"] - df["asset_mgr_positions_short"]
-    return {"date": f"{df['date'].iloc[-1]:%d/%m}", "lev_net": int(lev.iloc[-1]),
-            "lev_chg": int(lev.iloc[-1] - lev.iloc[-2]), "lev_idx": round(_cot_index(lev)),
-            "am_net": int(am.iloc[-1]), "am_chg": int(am.iloc[-1] - am.iloc[-2]),
+    p = week_ago(df["date"])
+    return {"date": f"{df['date'].iloc[-1]:%d/%m}", "iso": f"{df['date'].iloc[-1]:%Y-%m-%d}",
+            "vs": f"{df['date'].iloc[p]:%d/%m}", "lev_net": int(lev.iloc[-1]),
+            "lev_chg": int(lev.iloc[-1] - lev.iloc[p]), "lev_idx": round(_cot_index(lev)),
+            "am_net": int(am.iloc[-1]), "am_chg": int(am.iloc[-1] - am.iloc[p]),
             "src": "CFTC Traders in Financial Futures, E-mini S&P 500"}
 
 
