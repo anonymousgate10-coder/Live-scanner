@@ -54,7 +54,7 @@ def css(mode: str) -> None:
 @media(max-width:820px){.cols{display:flex;flex-direction:column}.col{display:contents}.col>.card:last-child{flex:none}.c-light{order:1}.c-verdict{order:2}.c-fut{order:3}.c-bias{order:4}}
 @media(max-width:640px){.stMainBlockContainer{padding-left:.8rem;padding-right:.8rem}}
 h1,h2,h3{color:var(--strong)}
-[data-testid="stTabs"] button[aria-selected="true"] p{color:var(--accent);font-weight:600}
+[role="tab"][aria-selected="true"] p{color:var(--accent);font-weight:600}
 [data-testid="stMetric"]{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px}
 [data-testid="stMetricValue"]{color:var(--strong);font-family:"IBM Plex Mono",ui-monospace,monospace;font-weight:600}
 [data-testid="stExpander"] summary p{font-weight:600}
